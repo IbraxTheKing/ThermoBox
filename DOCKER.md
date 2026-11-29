@@ -20,7 +20,7 @@ et `THERMOBOX_JWT_SECRET` (32 caractères minimum). Ajoutez aussi `.env` au `.gi
 Les ports se changent dans `.env`.
 
 L'interface est le client Angular [Thermobox-Ng-Client](https://github.com/IbraxTheKing/Thermobox-Ng-Client)
-(branche `dev` pour l'instant), déployé à part avec `http://localhost:8080` comme API. L'interface JSF et
+(26.12.0 ou plus récent), déployé à part avec `http://localhost:8080` comme API. L'interface JSF et
 ses profils `tomcat` et `wildfly` ont été supprimés en 26.12 : après la mise à jour, arrêtez les anciens
 conteneurs avec `docker compose --profile tomcat --profile wildfly down --remove-orphans`.
 

@@ -5,7 +5,7 @@ ThermoBox est une application de supervision thermique permettant la gestion des
 > [!IMPORTANT]
 > **L'interface JSF a été supprimée en 26.12.** L'interface de ThermoBox est le client Angular
 > [Thermobox-Ng-Client](https://github.com/IbraxTheKing/Thermobox-Ng-Client)
-> (branche [`dev`](https://github.com/IbraxTheKing/Thermobox-Ng-Client/tree/dev) pour l'instant),
+> ([26.12.0](https://github.com/IbraxTheKing/Thermobox-Ng-Client/releases/tag/26.12.0) ou plus récent),
 > qui passe par l'API REST de ce serveur. Voir [Suppression de l'interface JSF](#suppression-de-linterface-jsf-2612).
 
 ## Quick Start
@@ -82,7 +82,7 @@ Les versions publiées contiennent encore un `JsfClient.war`, réduit à une pag
 suppression et renvoie vers Thermobox-Ng-Client : une interface JSF 26.11 qui se met à jour
 l'installe, et ses utilisateurs savent où aller. Le serveur REST ne le télécharge jamais.
 
-**Pour migrer :** déployez Thermobox-Ng-Client (branche `dev` pour l'instant) en suivant son README,
+**Pour migrer :** déployez Thermobox-Ng-Client (26.12.0 ou plus récent) en suivant son README,
 avec ce serveur REST comme API (`http://localhost:8080` avec Docker), puis arrêtez Tomcat ou WildFly.
 Les comptes, salles, consignes et groupes sont dans la base et restent tels quels. Les préférences
 personnelles de l'interface JSF (unité, teinte, animations, raccourcis) étaient des cookies du
