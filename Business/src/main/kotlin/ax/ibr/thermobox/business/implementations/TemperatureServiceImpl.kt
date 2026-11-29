@@ -1,7 +1,7 @@
 package ax.ibr.thermobox.business.implementations
 
-import ax.ibr.thermobox.business.exceptions.ImpossibleValueException
-import ax.ibr.thermobox.business.exceptions.TooHotException
+import ax.ibr.thermobox.business.rules.SetpointRules
+import ax.ibr.thermobox.common.entities.Setpoint
 import ax.ibr.thermobox.common.entities.Temperature
 import ax.ibr.thermobox.common.services.TemperatureService
 import ax.ibr.thermobox.persistence.dataservices.PersistenceFactory
@@ -12,8 +12,6 @@ class TemperatureServiceImpl(
     private val temperatureService: TemperatureService = PersistenceFactory.getTemperatureDataService()
 ) : TemperatureService, Serializable {
 
-    private val isFahrenheit: Boolean = false
-
     override fun getByType(temperatureClass: Temperature): List<Temperature>? {
         return temperatureService.getByType(temperatureClass)
     }
@@ -22,25 +20,9 @@ class TemperatureServiceImpl(
         return temperatureService.getAverage(temperatureClass)
     }
 
+    /** Refuses a value outside the limits chosen by an ADMIN (Celsius, as every stored temperature). */
     override fun add(t: Temperature) {
-        t.value?.let {
-            if (isFahrenheit) {
-                // TODO: Faire la section de vérification des températures en Fahrenheit.
-            }
-            else {
-                if (it > 50f) {
-                    if (it > 100f){
-                        throw ImpossibleValueException("La valeur est impossible OU la maison brule là (${it} °C)")
-                    }
-                    throw TooHotException("La valeur est beaucoup trop haute [${it} °C]")
-                }
-
-                if (it < -10f) {
-                    throw ImpossibleValueException("La valeur est impossible OU c'est l'age de glace (${it} °C)")
-                }
-            }
-
-        }
+        t.value?.let { if (t is Setpoint) SetpointRules.check(it) else SetpointRules.checkMeasurement(it) }
         temperatureService.add(t)
     }
 
@@ -60,4 +42,8 @@ class TemperatureServiceImpl(
         return temperatureService.getById(id)
     }
 
+    override fun getPage(temperatureClass: Temperature?, offset: Int, limit: Int): List<Temperature> =
+        temperatureService.getPage(temperatureClass, offset, limit)
+
+    override fun count(temperatureClass: Temperature?): Long = temperatureService.count(temperatureClass)
 }

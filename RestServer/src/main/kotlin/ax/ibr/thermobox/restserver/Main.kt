@@ -4,9 +4,12 @@ import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.persistence.dataservices.PersistenceFactory
 import ax.ibr.thermobox.business.security.JwtService
 import ax.ibr.thermobox.business.update.BuildInfo
-import ax.ibr.thermobox.restserver.update.ComposantRest
+import ax.ibr.thermobox.business.users.FirstAdmin
+import ax.ibr.thermobox.restserver.update.RestComponent
 import org.glassfish.jersey.jetty.JettyHttpContainerFactory
+import org.glassfish.jersey.message.GZipEncoder
 import org.glassfish.jersey.server.ResourceConfig
+import org.glassfish.jersey.server.filter.EncodingFilter
 import java.net.URI
 
 fun main() {
@@ -19,6 +22,9 @@ fun main() {
         "ax.ibr.thermobox.restserver.filters",
         "ax.ibr.thermobox.restserver.exceptions"
     )
+    // Responses compressed with gzip for the clients that accept it (every browser): the JSON of
+    // the curves shrinks about tenfold.
+    EncodingFilter.enableFor(config, GZipEncoder::class.java)
 
     // Local development: localhost:8080. In Docker, set THERMOBOX_HTTP_HOST=0.0.0.0, otherwise the
     // server only listens on the container's loopback and is unreachable from outside.
@@ -31,19 +37,33 @@ fun main() {
         config
     )
 
+    // An empty database: its first ADMIN account, with a provisional password (never printed)
+    FirstAdmin.ensure()?.let(::println)
+
     // Listen to the boxes
     BusinessFactory.getDriver().listen()
 
-    // Daily check for new versions, and switch when the JSF interface installed one.
+    // Daily check for new versions, and switch when another server sharing the data folder installed one.
     val updates = BusinessFactory.getUpdateService()
-    updates.demarrer(ComposantRest())
+    updates.start(RestComponent())
+
+    // Temperature alerts: the rooms are watched here, whether a client is connected or not
+    // (THERMOBOX_ALERTS=false: not by this server).
+    val alerts = BusinessFactory.getAlertMonitor()
+    alerts.start()
+
+    // The log of the changes (Serveur › Journal): what is older than its retention goes every day
+    val audit = BusinessFactory.getAuditLog()
+    audit.start()
 
     // Release the database connection pool when the server stops.
     Runtime.getRuntime().addShutdownHook(Thread {
-        updates.arreter()
+        alerts.stop()
+        audit.stop()
+        updates.stop()
         PersistenceFactory.close()
     })
 
-    println("ThermoBox ${BuildInfo.texte} - REST server started on $baseUri (JWT lifetime: ${tokenTtl.toMinutes()} min)")
+    println("ThermoBox ${BuildInfo.text} - REST server started on $baseUri (JWT lifetime: ${tokenTtl.toMinutes()} min)")
 
 }

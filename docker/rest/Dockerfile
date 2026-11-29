@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1.7
 #
-# Image du serveur REST (Jersey + Jetty) -> deploy/RestServer.jar + deploy/base.jar
-# Contexte de build : racine du dépôt (voir docker-compose.yml)
+# REST server image (Jersey + Jetty) -> deploy/RestServer.jar + deploy/base.jar
+# Build context: root of the repository (see docker-compose.yml)
 
 ARG JAVA_VERSION=23
 
 # ---------------------------------------------------------------------------
-# Étape de build. Les 3 Dockerfiles (rest, jsf-tomcat, jsf-wildfly) ont EXACTEMENT
-# la même étape : BuildKit la met en cache une seule fois pour les trois images.
-# Si vous modifiez une ligne ici, modifiez-la aussi dans les deux autres.
+# Build stage.
 # ---------------------------------------------------------------------------
-FROM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS build
+# On the machine that builds (BUILDPLATFORM): the jars are the same for every processor, and an
+# arm64 image built on amd64 would otherwise run Maven under emulation, ten times slower.
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS build
 WORKDIR /workspace
 # Version written into the build, read by the update system (docker-compose.yml: THERMOBOX_VERSION)
 ARG THERMOBOX_VERSION=dev
@@ -21,16 +21,16 @@ COPY Common ./Common
 COPY Persistence ./Persistence
 COPY Business ./Business
 COPY RestServer ./RestServer
-COPY JSF ./JSF
 COPY Base ./Base
 
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -ntp -Pdeploy -DskipTests -Dthermobox.version=${THERMOBOX_VERSION} clean package
 
 # ---------------------------------------------------------------------------
-# Image d'exécution
+# Runtime image
 # ---------------------------------------------------------------------------
 FROM eclipse-temurin:${JAVA_VERSION}-jre
+ARG THERMOBOX_VERSION=dev
 
 RUN groupadd --system --gid 10001 thermobox \
  && useradd  --system --uid 10001 --gid thermobox --no-create-home \
@@ -38,27 +38,31 @@ RUN groupadd --system --gid 10001 thermobox \
 
 WORKDIR /app
 
-# RestServer.jar référence base.jar via Class-Path : les deux doivent rester côte à côte.
+# RestServer.jar references base.jar through Class-Path: both must stay side by side.
 COPY --from=build --chown=thermobox:thermobox /workspace/deploy/RestServer.jar /workspace/deploy/base.jar ./
 COPY --chmod=755 docker/rest/entrypoint.sh /usr/local/bin/thermobox-entrypoint.sh
 # A Windows checkout may have turned the script into CRLF: "/bin/sh^M: bad interpreter"
 RUN sed -i 's/\r$//' /usr/local/bin/thermobox-entrypoint.sh
 
-# Volume thermobox_data (partagé avec l'interface JSF) : versions téléchargées et sauvegardes
+# thermobox_data volume: downloaded versions, backups and settings
 RUN mkdir -p /var/lib/thermobox && chown thermobox:thermobox /var/lib/thermobox
 
 USER thermobox
 
-# Pas de THERMOBOX_DB_* ni THERMOBOX_JWT_SECRET dans l'image : ils sont fournis au démarrage
-# (docker-compose.yml / .env). Un THERMOBOX_JWT_SECRET vide ferait planter le serveur
-# (JwtService exige au moins 32 octets s'il est défini).
+# No THERMOBOX_DB_* nor THERMOBOX_JWT_SECRET in the image: they are given at startup
+# (docker-compose.yml / .env). An empty THERMOBOX_JWT_SECRET would crash the server
+# (JwtService needs at least 32 bytes when it is set).
 ENV THERMOBOX_HTTP_HOST=0.0.0.0 \
     THERMOBOX_HTTP_PORT=8080 \
     THERMOBOX_DATA_DIR=/var/lib/thermobox \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Djava.awt.headless=true"
+    THERMOBOX_IMAGE_VERSION=${THERMOBOX_VERSION} \
+    JAVA_OPTS="-Xms64m -Xmx768m -XX:G1PeriodicGCInterval=60000 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
+# -Xmx768m: the server needs a few hundred MB; without a ceiling the JVM takes a share of the
+# machine's memory and keeps it. G1PeriodicGCInterval gives unused memory back when idle.
+# ExitOnOutOfMemoryError: a server short of memory stops (and is restarted) rather than limping on.
 
 EXPOSE 8080
 
-# Lance /app/RestServer.jar, ou la version installée depuis l'interface (updates/current),
-# et relance le serveur quand il s'arrête pour une mise à jour.
+# Runs /app/RestServer.jar, or the version installed from the interface (updates/current),
+# and restarts the server when it stops for an update.
 ENTRYPOINT ["/usr/local/bin/thermobox-entrypoint.sh"]

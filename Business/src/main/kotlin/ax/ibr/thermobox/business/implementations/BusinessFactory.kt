@@ -1,75 +1,142 @@
 package ax.ibr.thermobox.business.implementations
 
+import ax.ibr.thermobox.business.hierarchy.HierarchyCache
+import ax.ibr.thermobox.persistence.dataservices.PersistenceFactory
 import ax.ibr.thermobox.business.io.mqtt.MqttDriver
-import ax.ibr.thermobox.common.services.SalleService
-import ax.ibr.thermobox.common.services.SalleTempAttrService
+import ax.ibr.thermobox.common.services.RoomService
+import ax.ibr.thermobox.common.services.RoomTempAttrService
 import ax.ibr.thermobox.common.services.TemperatureService
 import ax.ibr.thermobox.common.services.UserService
 import ax.ibr.thermobox.business.protocols.ProtocolDriver
 import ax.ibr.thermobox.business.io.mqtt.SimulatedProtocolDriver
-import ax.ibr.thermobox.common.services.SalleSalleAttrService
-import ax.ibr.thermobox.common.services.ClimatService
-import ax.ibr.thermobox.common.services.FavoriService
-import ax.ibr.thermobox.common.services.HierarchieService
-import ax.ibr.thermobox.common.services.SalleImageService
-import ax.ibr.thermobox.common.services.AccesService
-import ax.ibr.thermobox.common.services.GroupeService
+import ax.ibr.thermobox.common.services.RoomRoomAttrService
+import ax.ibr.thermobox.common.services.ClimateService
+import ax.ibr.thermobox.common.services.FavoriteService
+import ax.ibr.thermobox.common.services.HierarchyService
+import ax.ibr.thermobox.common.services.RoomImageService
+import ax.ibr.thermobox.common.services.AccessService
+import ax.ibr.thermobox.common.services.UserGroupService
 import ax.ibr.thermobox.business.update.UpdateServiceImpl
 import ax.ibr.thermobox.business.config.ConfigDriver
+import ax.ibr.thermobox.business.alerts.AlertConfig
+import ax.ibr.thermobox.business.audit.AuditLog
+import ax.ibr.thermobox.business.alerts.AlertMonitor
+import ax.ibr.thermobox.business.alerts.AlertSecrets
+import ax.ibr.thermobox.business.alerts.AlertSender
+import ax.ibr.thermobox.business.alerts.AlertService
+import ax.ibr.thermobox.business.alerts.AlertView
+import ax.ibr.thermobox.business.alerts.ChannelSender
+import ax.ibr.thermobox.business.alerts.WebhookSender
+import ax.ibr.thermobox.business.climate.ClimateSnapshot
+import ax.ibr.thermobox.common.entities.kind
 
 object BusinessFactory {
 
     private val temperatureServiceInstance: TemperatureService by lazy { TemperatureServiceImpl() }
-    private val salleServiceInstance: SalleService by lazy { SalleServiceImpl() }
+    private val roomServiceInstance: RoomService by lazy { RoomServiceImpl() }
     private val userServiceInstance: UserService by lazy { UserServiceImpl() }
-    private val salleTempAttrServiceInstance: SalleTempAttrService by lazy { SalleTempAttrServiceImpl() }
-    private val salleSalleAttrServiceInstance: SalleSalleAttrService by lazy { SalleSalleAttrServiceImpl() }
-    private val hierarchieServiceInstance: HierarchieService by lazy { HierarchieServiceImpl() }
-    private val climatServiceInstance: ClimatService by lazy { ClimatServiceImpl() }
-    private val favoriServiceInstance: FavoriService by lazy { FavoriServiceImpl() }
-    private val salleImageServiceInstance: SalleImageService by lazy { SalleImageServiceImpl() }
+    private val roomTempAttrServiceInstance: RoomTempAttrService by lazy { RoomTempAttrServiceImpl() }
+    private val roomRoomAttrServiceInstance: RoomRoomAttrService by lazy { RoomRoomAttrServiceImpl() }
+    private val hierarchyCacheInstance: HierarchyCache by lazy {
+        HierarchyCache(PersistenceFactory.getRoomDataService(), PersistenceFactory.getRoomRoomAttrDataService())
+    }
+    private val hierarchyServiceInstance: HierarchyService by lazy { HierarchyServiceImpl(cache = hierarchyCacheInstance) }
+    private val climateServiceInstance: ClimateService by lazy { ClimateServiceImpl() }
+    private val favoriteServiceInstance: FavoriteService by lazy { FavoriteServiceImpl() }
+    private val roomImageServiceInstance: RoomImageService by lazy { RoomImageServiceImpl() }
 
-    private val accesServiceInstance: AccesService by lazy { AccesServiceImpl() }
+    private val accessServiceInstance: AccessService by lazy { AccessServiceImpl() }
 
     private val updateServiceInstance: UpdateServiceImpl by lazy { UpdateServiceImpl() }
 
     private val driverInstance: ProtocolDriver by lazy {
         // THERMOBOX_DRIVER / THERMOBOX_MQTT_* (see ConfigDriver)
-        val config = ConfigDriver.depuisEnvironnement()
+        val config = ConfigDriver.fromEnvironment()
         when (config.type) {
-            ConfigDriver.TypeDriver.MQTT -> MqttDriver(config.urlMqtt, utilisateur = config.utilisateurMqtt, motDePasse = config.motDePasseMqtt)
-            ConfigDriver.TypeDriver.SIMULE -> SimulatedProtocolDriver()
+            ConfigDriver.DriverType.MQTT -> MqttDriver(config.mqttUrl, brokerUser = config.mqttUser, brokerPassword = config.mqttPassword)
+            ConfigDriver.DriverType.SIMULATED -> SimulatedProtocolDriver()
         }
     }
 
     fun getTemperatureService(): TemperatureService = temperatureServiceInstance
 
-    fun getSalleService(): SalleService = salleServiceInstance
+    fun getRoomService(): RoomService = roomServiceInstance
 
     fun getUserService(): UserService = userServiceInstance
 
-    fun getSalleTempAttrService(): SalleTempAttrService = salleTempAttrServiceInstance
+    fun getRoomTempAttrService(): RoomTempAttrService = roomTempAttrServiceInstance
 
-    fun getSalleSalleAttrService(): SalleSalleAttrService = salleSalleAttrServiceInstance
+    fun getRoomRoomAttrService(): RoomRoomAttrService = roomRoomAttrServiceInstance
 
-    fun getHierarchieService(): HierarchieService = hierarchieServiceInstance
+    fun getHierarchyService(): HierarchyService = hierarchyServiceInstance
 
-    fun getClimatService(): ClimatService = climatServiceInstance
+    /** The hierarchy in memory, shared by the services (see HierarchyCache). */
+    fun getHierarchyCache(): HierarchyCache = hierarchyCacheInstance
 
-    fun getFavoriService(): FavoriService = favoriServiceInstance
+    fun getClimateService(): ClimateService = climateServiceInstance
 
-    fun getSalleImageService(): SalleImageService = salleImageServiceInstance
+    fun getFavoriteService(): FavoriteService = favoriteServiceInstance
 
-    /** Implementation type: the servers also call demarrer() / arreter() on it. */
+    fun getRoomImageService(): RoomImageService = roomImageServiceInstance
+
+    /** Implementation type: the servers also call start() / stop() on it. */
     fun getUpdateService(): UpdateServiceImpl = updateServiceInstance
 
-    /** Who sees which bâtiments, étages and salles. */
-    fun getAccesService(): AccesService = accesServiceInstance
+    /** Who sees which buildings, floors and rooms. */
+    fun getAccessService(): AccessService = accessServiceInstance
 
-    private val groupeServiceInstance: GroupeService by lazy { GroupeServiceImpl() }
+    private val userGroupServiceInstance: UserGroupService by lazy { UserGroupServiceImpl() }
 
     /** Groups of users and the accesses they give. */
-    fun getGroupeService(): GroupeService = groupeServiceInstance
+    fun getUserGroupService(): UserGroupService = userGroupServiceInstance
 
     fun getDriver(): ProtocolDriver = driverInstance
+
+    // --- Temperature alerts (THERMOBOX_ALERTS…, see AlertConfig)
+
+    private val alertConfigInstance: AlertConfig by lazy { AlertConfig.fromEnvironment() }
+
+    private val alertSecretsInstance: AlertSecrets by lazy {
+        AlertSecrets(alertConfigInstance.dataDirectory.resolve(AlertSecrets.KEY_FILE), alertConfigInstance.secretsKey)
+    }
+
+    private val alertSenderInstance: AlertSender by lazy {
+        ChannelSender(alertSecretsInstance, webhooks = WebhookSender({ alertConfigInstance.allowPrivateNetworks }))
+    }
+
+    private val alertMonitorInstance: AlertMonitor by lazy {
+        AlertMonitor(
+            store = PersistenceFactory.getAlertDataService(),
+            sender = alertSenderInstance,
+            config = alertConfigInstance,
+            view = { AlertView.of(ClimateSnapshot()) },
+            measures = AlertMonitor.measuresOf(roomTempAttrServiceInstance),
+        )
+    }
+
+    private val alertServiceInstance: AlertService by lazy {
+        AlertService(
+            store = PersistenceFactory.getAlertDataService(),
+            secrets = alertSecretsInstance,
+            sender = alertSenderInstance,
+            monitor = alertMonitorInstance,
+            config = alertConfigInstance,
+            kindOf = { id -> hierarchyCacheInstance.tree().elements[id]?.kind },
+            view = { AlertView.of(ClimateSnapshot()) },
+        )
+    }
+
+    /** Watches the rooms and sends the alerts; started by the program (Main). */
+    fun getAlertMonitor(): AlertMonitor = alertMonitorInstance
+
+    fun getAlertService(): AlertService = alertServiceInstance
+
+    // --- The log of the changes (Serveur › Journal)
+
+    private val auditLogInstance: AuditLog by lazy {
+        AuditLog({ PersistenceFactory.getAuditDataService() }, alertConfigInstance.dataDirectory.resolve("audit.properties"))
+    }
+
+    /** Every change made through the API; its daily purge is started by the program (Main). */
+    fun getAuditLog(): AuditLog = auditLogInstance
 }

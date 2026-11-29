@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Failed logins per account: past [MAX_ATTEMPTS], the next ones are refused for
- * [LOCKOUT_DURATION_SECONDS] (REST /api/auth/login and the JSF login page).
+ * [LOCKOUT_DURATION_SECONDS] (POST /api/v2/auth/login and /api/v2/auth/password).
  *
  * The key is the username as the database compares it: MySQL finds « admin » for « ADMIN »,
  * « Admin » or « ädmin » (case- and accent-insensitive collation), so each spelling had its own
