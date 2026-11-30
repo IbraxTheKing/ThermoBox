@@ -3,7 +3,7 @@
 # REST server image (Jersey + Jetty) -> deploy/RestServer.jar + deploy/base.jar
 # Build context: root of the repository (see docker-compose.yml)
 
-ARG JAVA_VERSION=23
+ARG JAVA_VERSION=25
 
 # ---------------------------------------------------------------------------
 # Build stage.

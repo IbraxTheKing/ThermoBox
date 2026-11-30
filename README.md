@@ -11,7 +11,9 @@ ThermoBox est une application de supervision thermique permettant la gestion des
 ## Quick Start
 
 ### Prérequis
-- JDK 23
+- JDK 25 (LTS). Jusqu'à 26.12, il fallait Java 23 : un serveur qui tourne encore en Java 23 refuse
+  d'installer une version construite pour Java 25 depuis **Administration → Mises à jour** (il le dit
+  avant l'installation) ; passez d'abord sa machine en Java 25. Dans Docker, l'image apporte son Java.
 - Maven 3.9+
 - MySQL 8 ou MariaDB
 

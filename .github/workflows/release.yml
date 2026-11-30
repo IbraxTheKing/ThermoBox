@@ -37,12 +37,12 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      - name: Install JDK 23
+      - name: Install JDK 25
         if: steps.check.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '23'
+          java-version: '25'
           cache: maven
 
       - name: Build (Maven, deploy profile)
