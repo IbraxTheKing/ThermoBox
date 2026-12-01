@@ -14,7 +14,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <kotlin.code.style>official</kotlin.code.style>
-        <kotlin.compiler.jvmTarget>1.8</kotlin.compiler.jvmTarget>
+        <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
         <kotlin.version>2.4.10</kotlin.version>
     </properties>
 
@@ -77,13 +77,13 @@
                     <mainClass>MainKt</mainClass>
                 </configuration>
             </plugin>
-            <!-- Compilation Java 23 -->
+            <!-- Compilation Java 25 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.14.0</version>
                 <configuration>
-                    <release>23</release>
+                    <release>25</release>
                 </configuration>
             </plugin>
 

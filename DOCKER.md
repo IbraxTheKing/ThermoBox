@@ -38,7 +38,7 @@ docker/mosquitto/mosquitto.conf  broker MQTT
 
 ## Points à connaître
 
-- **Java 23.** Le bytecode du projet est en Java 23 : l'image d'exécution est basée sur Temurin 23.
+- **Java 25.** Le bytecode du projet est en Java 25 (LTS) : l'image d'exécution est basée sur Temurin 25.
   `ARG JAVA_VERSION` permet de changer la version.
 - **Pas de datasource.** `PersistenceFactory` ouvre ses connexions avec `THERMOBOX_DB_URL/USER/PASSWORD`,
   en JDBC direct par défaut (`THERMOBOX_DB_ACCESS=jpa` pour revenir à EclipseLink, voir

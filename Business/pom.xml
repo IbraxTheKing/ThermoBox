@@ -17,7 +17,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <maven.compiler.release>23</maven.compiler.release>
+        <maven.compiler.release>25</maven.compiler.release>
 
         <junit.version>5.13.4</junit.version>
         <mockito.version>5.18.0</mockito.version>
@@ -104,13 +104,13 @@
         </resources>
         <plugins>
 
-            <!-- Compilation Java 23 -->
+            <!-- Compilation Java 25 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.14.0</version>
                 <configuration>
-                    <release>23</release>
+                    <release>25</release>
                 </configuration>
             </plugin>
 

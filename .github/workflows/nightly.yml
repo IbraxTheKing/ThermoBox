@@ -99,12 +99,12 @@ jobs:
         if: steps.version.outputs.build == 'true'
         run: git checkout --detach "${{ steps.version.outputs.commit }}"
 
-      - name: Install JDK 23
+      - name: Install JDK 25
         if: steps.version.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '23'
+          java-version: '25'
           cache: maven
 
       # The tests need MySQL and an MQTT broker, missing on the runner: compile and package
