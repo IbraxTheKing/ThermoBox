@@ -103,6 +103,7 @@ class UpdateServiceImpl(
             error = error,
             available = available(installed),
             olderVersions = olderVersions(installed),
+            ltsVersions = ltsVersions(installed),
             mode = mode(),
             // The other program may have installed something since: the shared file wins.
             installation = listOfNotNull(installation, shared).maxByOrNull { it.startedAt },
@@ -146,12 +147,17 @@ class UpdateServiceImpl(
         return getStatus()
     }
 
+    /**
+     * The newer versions this server can go to. On an LTS: the newer LTS only. Otherwise: the
+     * stable ones (and the pre-releases on that channel), the LTS apart ([ltsVersions]).
+     */
     private fun available(installed: Version?): List<AvailableVersion> {
         val prereleases = config.channel == Channel.PRERELEASE || installed?.isPrerelease == true
         val list = releases.asSequence()
             .filter { !it.draft }
             .mapNotNull { r -> Version.parse(r.tag)?.let { r to it } }
-            .filter { (r, v) -> prereleases || (!r.prerelease && !v.isPrerelease) }
+            .filter { (_, v) -> if (installed?.isLts == true) v.isLts else !v.isLts }
+            .filter { (r, v) -> prereleases || v.isLts || (!r.prerelease && !v.isPrerelease) }
             .filter { (_, v) -> installed == null || v > installed }
             .sortedByDescending { it.second }
             .map { (r, v) ->
@@ -167,15 +173,42 @@ class UpdateServiceImpl(
     }
 
     /**
-     * Prerelease channel: the versions older than the installed one stay installable, to go
-     * back after testing a nightly. Same series: patch; older series: feature (risky).
+     * Not on an LTS: every long-term support version, apart from the others (newest first, the
+     * last [MAX_OLDER]). Any can be installed: an older one is a rollback, warned as such.
      */
-    private fun olderVersions(installed: Version?): List<AvailableVersion> {
-        if (config.channel != Channel.PRERELEASE || installed == null) return emptyList()
+    private fun ltsVersions(installed: Version?): List<AvailableVersion> {
+        if (installed?.isLts == true) return emptyList()
         return releases.asSequence()
             .filter { !it.draft }
             .mapNotNull { r -> Version.parse(r.tag)?.let { r to it } }
-            .filter { (_, v) -> v < installed }
+            .filter { (_, v) -> v.isLts && v != installed }
+            .sortedByDescending { it.second }
+            .take(MAX_OLDER)
+            .map { (r, v) ->
+                val older = installed != null && v < installed
+                val blocked = if (older) blockedBy(v, installed!!) else null
+                AvailableVersion(
+                    version = v, type = v.typeFrom(installed), title = r.title, notes = r.notes,
+                    publishedAt = r.publishedAt, page = r.page, artifacts = r.artifacts,
+                    migration = ReleaseNotes.migration(r.notes),
+                    incompatible = ReleaseNotes.incompatible(r.notes) || blocked != null,
+                    older = older, blockedBy = blocked,
+                )
+            }
+            .toList()
+    }
+
+    /**
+     * Prerelease channel: the versions older than the installed one stay installable, to go
+     * back after testing a nightly. Same series: patch; older series: feature (risky). Not the
+     * LTS: apart ([ltsVersions]); on an LTS, nothing (only a newer LTS).
+     */
+    private fun olderVersions(installed: Version?): List<AvailableVersion> {
+        if (config.channel != Channel.PRERELEASE || installed == null || installed.isLts) return emptyList()
+        return releases.asSequence()
+            .filter { !it.draft }
+            .mapNotNull { r -> Version.parse(r.tag)?.let { r to it } }
+            .filter { (_, v) -> v < installed && !v.isLts }
             .sortedByDescending { it.second }
             .take(MAX_OLDER)
             .map { (r, v) ->
@@ -203,10 +236,19 @@ class UpdateServiceImpl(
 
     override fun prepare(tag: String): Preparation {
         val installed = installed()
-        val candidate = (available(installed) + olderVersions(installed)).firstOrNull { it.version.tag == tag || it.version == Version.parse(tag) }
+        if (installed?.isLts == true && Version.parse(tag)?.isLts == false) {
+            throw IllegalArgumentException("This server runs $installed, a long-term support version: it can only be updated to a newer LTS")
+        }
+        val candidate = (available(installed) + olderVersions(installed) + ltsVersions(installed))
+            .firstOrNull { it.version.tag == tag || it.version == Version.parse(tag) }
             ?: throw IllegalArgumentException("Version $tag is unknown, or not newer than the installed version")
         val v = candidate.version
         val checks = ArrayList<Check>()
+        if (v.isLts) {
+            checks += Check(CheckLevel.INFO, "Long-term support version: ${v.series}",
+                "$v gets bug and security fixes only, for longer. Once it is installed, this server is only " +
+                    "offered newer LTS versions.")
+        }
 
         if (candidate.older) {
             checks += Check(CheckLevel.WARNING, "Rollback to an older version: $installed → $v",

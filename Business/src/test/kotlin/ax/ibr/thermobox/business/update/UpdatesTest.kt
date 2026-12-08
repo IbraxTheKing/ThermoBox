@@ -278,6 +278,48 @@ class UpdatesTest {
     }
 
     @Test
+    fun `the LTS versions apart, any of them installable from a plain server`() = FakeGitHub().use { gh ->
+        gh.releases = "[${gh.publish("27.01.0-nightly.1", prerelease = true)},${gh.publish("26.12.1")}," +
+            "${gh.publish("26.10.8-lts")},${gh.publish("26.10.7-lts")},${gh.publish("26.12.0")}]"
+        val service = service(configuration(gh), Fake(Component.REST), installed = "26.12.0")
+        val state = service.check()
+        assertEquals(listOf("26.12.1"), state.available.map { it.version.tag })
+        assertEquals(listOf("26.10.8-lts", "26.10.7-lts"), state.ltsVersions.map { it.version.tag })
+        assertTrue(state.ltsVersions.all { it.lts && it.older })
+
+        val prep = service.prepare("26.10.8-lts")
+        assertTrue(prep.backupRequired)
+        assertTrue(prep.checks.any { it.title.startsWith("Rollback to an older version") })
+        assertTrue(prep.checks.any { it.title.startsWith("Long-term support version") })
+        assertFalse(prep.checks.any { it.title == "Test version" })
+    }
+
+    @Test
+    fun `an LTS server is only updated to a newer LTS`() = FakeGitHub().use { gh ->
+        gh.releases = "[${gh.publish("27.04.0-lts")},${gh.publish("27.01.0-nightly.1", prerelease = true)},${gh.publish("26.12.1")}," +
+            "${gh.publish("26.10.8-lts")},${gh.publish("26.10.7-lts")},${gh.publish("26.10.6-lts")}]"
+        val service = service(configuration(gh), Fake(Component.REST), installed = "26.10.7-lts")
+        val state = service.check()
+        assertEquals(listOf("27.04.0-lts", "26.10.8-lts"), state.available.map { it.version.tag })
+        assertEquals(UpdateType.PATCH, state.available[1].type)
+        assertTrue(state.ltsVersions.isEmpty())
+        assertTrue(state.updateAvailable)
+
+        val refused = assertThrows(IllegalArgumentException::class.java) { service.prepare("26.12.1") }
+        assertTrue(refused.message!!.contains("newer LTS"), refused.message)
+        assertThrows(IllegalArgumentException::class.java) { service.prepare("26.10.6-lts") }
+        assertEquals("26.10.8-lts", service.prepare("26.10.8-lts").version.version.tag)
+
+        // Not even on the pre-release channel
+        val prerelease = UpdateServiceImpl(configuration(gh).copy(channel = ax.ibr.thermobox.common.update.Channel.PRERELEASE),
+            backupDatabase = { f -> Files.writeString(f, "-- dump"); "dump" }, buildVersion = Version.parse("26.10.7-lts"),
+            serverJava = 23, switchDelay = Duration.ZERO).apply { start(Fake(Component.REST), schedule = false) }
+        val p = prerelease.check()
+        assertEquals(listOf("27.04.0-lts", "26.10.8-lts"), p.available.map { it.version.tag })
+        assertTrue(p.olderVersions.isEmpty())
+    }
+
+    @Test
     fun `GitHub errors are reported`() = FakeGitHub().use { gh ->
         gh.status = 403
         val state = service(configuration(gh), Fake(Component.REST)).check()

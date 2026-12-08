@@ -5,6 +5,10 @@ package ax.ibr.thermobox.common.update
  * (`-nightly.N`, `-beta.N`, `-rc.N`). The `-nightly-N` form of the nightly tags is accepted,
  * as is a `v` prefix.
  *
+ * `-lts` marks a long-term support version (`26.10.8-lts`, branch `release/26.10`): a stable
+ * version, not a pre-release, of its own channel. A server on an LTS is only updated to another,
+ * newer LTS; the others may go to any LTS.
+ *
  * Two versions are equal when their numbers are (`26.01.0` and `26.1.0`); [tag] keeps the
  * original spelling, the GitHub tag's.
  */
@@ -13,14 +17,18 @@ class Version private constructor(
     val year: Int,
     val month: Int,
     val patch: Int,
-    /** nightly, beta, rc…; null for a stable version. */
+    /** nightly, beta, rc, lts…; null for a stable version. */
     val prerelease: String?,
     val prereleaseNumber: Int,
 ) : Comparable<Version> {
 
-    val isPrerelease: Boolean get() = prerelease != null
+    /** Long-term support (`-lts`). */
+    val isLts: Boolean get() = prerelease == LTS
 
-    /** Release channel: stable, nightly, beta, rc… */
+    /** A test version (nightly, beta, rc…); an LTS is not one. */
+    val isPrerelease: Boolean get() = prerelease != null && !isLts
+
+    /** Release channel: stable, lts, nightly, beta, rc… */
     val channel: String get() = prerelease ?: "stable"
 
     /** Monthly series, "26.10": the versions of one series are compatible with each other. */
@@ -43,8 +51,12 @@ class Version private constructor(
         compareValues(year, other.year).let { if (it != 0) return it }
         compareValues(month, other.month).let { if (it != 0) return it }
         compareValues(patch, other.patch).let { if (it != 0) return it }
-        // A stable version comes after all of its pre-releases.
-        if (prerelease == null || other.prerelease == null) return compareValues(prerelease == null, other.prerelease == null)
+        // A stable version (an LTS too) comes after all of its pre-releases.
+        if (!isPrerelease || !other.isPrerelease) {
+            compareValues(!isPrerelease, !other.isPrerelease).let { if (it != 0) return it }
+            // The same number in both: the LTS after the plain one
+            return compareValues(isLts, other.isLts)
+        }
         compareValues(rank(prerelease), rank(other.prerelease)).let { if (it != 0) return it }
         compareValues(prerelease, other.prerelease).let { if (it != 0) return it }
         return compareValues(prereleaseNumber, other.prereleaseNumber)
@@ -57,6 +69,9 @@ class Version private constructor(
     override fun toString(): String = tag
 
     companion object {
+        /** The suffix of the long-term support versions. */
+        const val LTS = "lts"
+
         // Digits, dots, letters and dashes only: a parsed tag is also safe as a directory name.
         private val FORMAT = Regex("""v?(\d{1,3})\.(\d{1,2})\.(\d{1,4})(?:-([a-z]{1,20})[.-]?(\d{1,6})?)?""", RegexOption.IGNORE_CASE)
 

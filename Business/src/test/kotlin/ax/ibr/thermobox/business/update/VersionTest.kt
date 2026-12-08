@@ -45,4 +45,19 @@ class VersionTest {
         assertTrue(v("26.11.0-rc.1").isPrerelease)
         assertFalse(v("26.11.0").isPrerelease)
     }
+
+    @Test
+    fun `long-term support versions`() {
+        val lts = v("26.10.8-lts")
+        assertTrue(lts.isLts)
+        assertFalse(lts.isPrerelease)
+        assertEquals("lts", lts.channel)
+        assertEquals("26.10", lts.series)
+        assertFalse(v("26.10.8").isLts)
+        // Among the stable versions, by number; the LTS after a plain one of the same number
+        val order = listOf("26.10.7-rc.1", "26.10.7-lts", "26.10.8", "26.10.8-lts", "26.10.9", "26.11.0-beta.1", "26.11.0", "27.04.0-lts").map { v(it) }
+        assertEquals(order, order.shuffled().sorted())
+        assertEquals(UpdateType.PATCH, v("26.10.9-lts").typeFrom(lts))
+        assertEquals(UpdateType.FEATURE, v("27.04.0-lts").typeFrom(lts))
+    }
 }
