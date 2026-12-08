@@ -57,8 +57,11 @@ class Version private constructor(
             // The same number in both: the LTS after the plain one
             return compareValues(isLts, other.isLts)
         }
-        compareValues(rank(prerelease), rank(other.prerelease)).let { if (it != 0) return it }
-        compareValues(prerelease, other.prerelease).let { if (it != 0) return it }
+        // Both pre-releases: neither suffix is null
+        val mine = prerelease!!
+        val theirs = other.prerelease!!
+        compareValues(rank(mine), rank(theirs)).let { if (it != 0) return it }
+        compareValues(mine, theirs).let { if (it != 0) return it }
         return compareValues(prereleaseNumber, other.prereleaseNumber)
     }
 
