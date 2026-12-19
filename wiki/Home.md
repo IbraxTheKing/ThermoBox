@@ -21,6 +21,7 @@ Pour qui installe, configure et fait tourner un serveur ThermoBox.
 | [Premier compte et utilisateurs](Premier-compte-et-utilisateurs) | Premier ADMIN, import d'utilisateurs, mots de passe provisoires |
 | [Accès et groupes](Acces-et-groupes) | Qui voit quels bâtiments, étages et salles |
 | [Alertes](Alertes) | Emails et webhooks quand une salle reste trop chaude |
+| [Plugins serveur](Plugins-serveur) | Installer, approuver et régler les plugins du serveur |
 | [Boîtiers MQTT](Boitiers-MQTT) | Vrais boîtiers, broker, simulation |
 | [Mises à jour](Mises-a-jour) | Canaux, LTS, installation depuis l'interface, retour arrière |
 | [Sauvegardes et restauration](Sauvegardes-et-restauration) | Sauvegardes de la base, restaurer |
@@ -37,6 +38,7 @@ Pour qui lit, modifie ou contribue au code.
 | [Architecture](Architecture) | Les modules, les couches, le chemin d'une requête |
 | [Compiler et tester](Compiler-et-tester) | Maven, JDK 25, tests et leur base, CI |
 | [API REST](API-REST) | Vue d'ensemble de `/api/v2`, sécurité, ancienne API |
+| [Écrire un plugin serveur](Ecrire-un-plugin-serveur) | plugin.json, l'API `thermobox`, ses limites |
 | [Base de données](Base-de-donnees) | Migrations Flyway, JDBC ou JPA, règles du schéma |
 | [Branches et versions](Branches-et-versions) | `dev/`, `feature/`, `hotfix/`… ; numérotation `AA.M.PATCH` |
 | [Publier une version](Publier-une-version) | Nightly, bêta, RC, stable : workflows et notes de version |
