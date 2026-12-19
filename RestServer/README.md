@@ -280,7 +280,7 @@ Pour les notifications des applications (« Salle A001 a atteint sa consigne »,
 ### Alertes (`/api/v2/alerts`)
 
 Tout est réservé aux ADMIN. Le fonctionnement (dépassement, rappels, retour à la normale, envoi,
-secrets) est décrit dans le [README principal](../README.md#alertes-de-température-2612).
+secrets) est décrit dans le [wiki, Alertes](https://github.com/IbraxTheKing/ThermoBox/wiki/Alertes).
 
 | Méthode | Chemin | Description |
 | :--- | :--- | :--- |

@@ -1,0 +1,1 @@
+ThermoBox Server · licence [AGPL-3.0](https://github.com/IbraxTheKing/ThermoBox/blob/dev/LICENSE) · ce wiki se modifie par pull request dans le dossier [`wiki/`](https://github.com/IbraxTheKing/ThermoBox/tree/dev/wiki)

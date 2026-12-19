@@ -31,7 +31,7 @@ docker-compose.yml               orchestration (profil mqtt)
 .env.example                     modèle de configuration
 .dockerignore
 scripts/init-env.sh              génère .env
-docker/rest/Dockerfile           REST : build Maven, puis RestServer.jar + base.jar sur Temurin 23
+docker/rest/Dockerfile           REST : build Maven, puis RestServer.jar + base.jar sur Temurin 25
 docker/rest/entrypoint.sh        lance le serveur et le relance après une mise à jour (code 75)
 docker/mosquitto/mosquitto.conf  broker MQTT
 ```
