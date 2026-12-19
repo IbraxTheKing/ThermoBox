@@ -1,0 +1,164 @@
+package ax.ibr.thermobox.business.plugins
+
+import ax.ibr.thermobox.common.access.AccessScope
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ServerPluginsTest {
+
+    private fun zip(files: Map<String, String>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            for ((k, v) in files) {
+                z.putNextEntry(ZipEntry(k))
+                z.write(v.toByteArray())
+                z.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun manifest(extra: String = "") = """
+        { "id": "ax.ibr.test", "name": "Test", "version": "1.0.0", "main": "server.js",
+          "permissions": ["rooms.read", "routes", "tasks"$extra],
+          "settings": [{ "key": "greeting", "label": "Greeting", "type": "string", "default": "Bonjour" },
+                       { "key": "token", "label": "Token", "type": "string", "secret": true }] }
+    """.trimIndent()
+
+    private val data = object : PluginData {
+        override fun rooms(scope: AccessScope?) = listOf(1L, 2L, 3L).filter { scope == null || scope.canSee(it) }
+            .map { mapOf("id" to it, "name" to "Salle $it", "kind" to "room", "parent" to null, "children" to emptyList<Long>()) }
+        override fun current(id: Long, scope: AccessScope?) = null
+        override fun history(id: Long, from: Instant, to: Instant, scope: AccessScope?) = null
+    }
+
+    @Test
+    fun `plugin json is checked`() {
+        val ok = PluginManifest.parse(manifest().toByteArray())
+        assertEquals("ax.ibr.test", ok.id)
+        assertTrue(ok.has(PluginPermission.ROUTES))
+        assertThrows<IllegalArgumentException> { PluginManifest.parse("""{"id":"Bad Id","name":"x","version":"1.0"}""".toByteArray()) }
+        assertThrows<IllegalArgumentException> { PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","permissions":["root"]}""".toByteArray()) }
+        // Sites without the permission, the permission without sites, an address instead of a name
+        assertThrows<IllegalArgumentException> { PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","network":["example.org"]}""".toByteArray()) }
+        assertThrows<IllegalArgumentException> { PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","permissions":["network"]}""".toByteArray()) }
+        assertThrows<IllegalArgumentException> { PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","permissions":["network"],"network":["10.0.0.1"]}""".toByteArray()) }
+        // Tables need the storage permission
+        assertThrows<IllegalArgumentException> { PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","tables":{"t":{"columns":{"a":"string"}}}}""".toByteArray()) }
+        val weather = PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","permissions":["network"],"network":["api.open-meteo.com","*.example.org"]}""".toByteArray())
+        assertTrue(weather.allowsHost("api.open-meteo.com"))
+        assertTrue(weather.allowsHost("a.example.org"))
+        assertFalse(weather.allowsHost("example.org.evil.com"))
+        assertFalse(weather.allowsHost("evilexample.org"))
+        assertFalse(weather.allowsHost("open-meteo.com"))
+    }
+
+    @Test
+    fun `an archive cannot hold paths outside of it`() {
+        assertThrows<IllegalArgumentException> { PluginPackage.read(zip(mapOf("plugin.json" to manifest(), "server.js" to "", "../evil.js" to ""))) }
+        assertThrows<IllegalArgumentException> { PluginPackage.read(zip(mapOf("plugin.json" to manifest()))) }
+        assertThrows<IllegalArgumentException> { PluginPackage.read("not a zip".toByteArray()) }
+        // A folder zipped: plugin.json one level down is found
+        val p = PluginPackage.read(zip(mapOf("test/plugin.json" to manifest(), "test/server.js" to "")))
+        assertEquals("ax.ibr.test", p.manifest.id)
+    }
+
+    @Test
+    fun `only the approved sites, in HTTPS, are reached`() {
+        val http = PluginHttp("a.b", { listOf("api.open-meteo.com") })
+        assertThrows<IllegalArgumentException> { http.check("http://api.open-meteo.com/v1/forecast") }
+        assertThrows<IllegalArgumentException> { http.check("https://example.org/") }
+        assertThrows<IllegalArgumentException> { http.check("https://127.0.0.1/") }
+        assertThrows<IllegalArgumentException> { http.check("https://api.open-meteo.com:8443/") }
+    }
+
+    @Test
+    fun `a plugin is installed only once approved, then answers its routes`(@TempDir dir: Path) {
+        val code = """
+            const greeting = thermobox.settings.get('greeting');
+            let runs = 0;
+            thermobox.tasks.every(60, 'count', () => { runs++; });
+            thermobox.routes.get('/hello/:name', (req) => ({ text: greeting + ' ' + req.params.name, user: req.user.username }));
+            thermobox.routes.get('/rooms', () => thermobox.rooms.list().map((r) => r.id));
+            thermobox.routes.get('/missing', () => thermobox.reply(404, { error: 'none' }));
+            thermobox.routes.get('/runs', () => runs);
+            thermobox.routes.get('/java', () => typeof Java + ' ' + typeof Polyglot + ' ' + typeof load);
+            thermobox.routes.get('/loop', () => { let x = 0; for (;;) { x++; } });
+            thermobox.routes.get('/climate', () => thermobox.climate.current(1));
+            thermobox.routes.get('/net', () => thermobox.http.get('https://example.org/'));
+        """.trimIndent()
+        val plugins = ServerPlugins(dir, { throw IllegalStateException("no lock in this test") }, { _, _ -> throw IllegalStateException("no table") }, data, enabled = true)
+        val sent = plugins.upload(zip(mapOf("plugin.json" to manifest(), "server.js" to code)))
+        assertFalse(sent.running)
+        assertNotNull(sent.pending)
+        assertEquals(setOf("rooms.read", "routes", "tasks"), sent.pending!!.newPermissions)
+        val user = PluginCaller(7, "alice", "VIEWER", AccessScope(false, setOf(1L, 3L), emptySet()))
+        assertNull(plugins.answer("ax.ibr.test", "GET", "/hello/x", emptyMap(), null, user))
+
+        assertThrows<IllegalArgumentException> { plugins.approve("ax.ibr.test", "not-the-archive", true, "admin") }
+        val approved = plugins.approve("ax.ibr.test", sent.pending!!.sha256, true, "admin")
+        assertTrue(approved.running, approved.error ?: "")
+        assertEquals(listOf(PluginTask("count", 60)), approved.tasks)
+        try {
+            fun get(path: String) = plugins.answer("ax.ibr.test", "GET", path, emptyMap(), null, user)!!
+            assertEquals("""{"text":"Bonjour Marie","user":"alice"}""", get("/hello/Marie").body)
+            // Only what the user may see
+            assertEquals("[1,3]", get("/rooms").body)
+            assertEquals(404, get("/missing").status)
+            assertEquals(404, get("/nowhere").status)
+            assertEquals("\"undefined undefined undefined\"", get("/java").body)
+            // Not asked, not approved: refused
+            assertTrue(get("/climate").body.contains("climate.read"), get("/climate").body)
+            assertTrue(get("/net").body.contains("network"), get("/net").body)
+            // An endless loop is stopped, and the plugin answers again after (started again)
+            assertEquals(500, get("/loop").status)
+            assertEquals("0", get("/runs").body)
+
+            plugins.setSettings("ax.ibr.test", mapOf("greeting" to "Salut", "token" to "s3cret"))
+            assertEquals("""{"text":"Salut Marie","user":"alice"}""", get("/hello/Marie").body)
+            assertEquals("s3cret", plugins.list().single().state!!.settings["token"])
+
+            // Nothing runs that was not approved: an archive changed on the disk
+            Files.write(dir.resolve("ax.ibr.test/package.tbsplugin"), zip(mapOf("plugin.json" to manifest(), "server.js" to "/* other */")))
+            val changed = plugins.setEnabled("ax.ibr.test", true)
+            assertFalse(changed.running)
+            assertTrue(changed.error!!.contains("approved"), changed.error)
+        } finally {
+            plugins.stop()
+        }
+    }
+
+    @Test
+    fun `a new version asking more is not run before it is approved`(@TempDir dir: Path) {
+        val plugins = ServerPlugins(dir, { throw IllegalStateException() }, { _, _ -> throw IllegalStateException() }, data, enabled = true)
+        try {
+            val v1 = plugins.upload(zip(mapOf("plugin.json" to manifest(), "server.js" to "thermobox.routes.get('/v', () => 1);")))
+            plugins.approve("ax.ibr.test", v1.pending!!.sha256, true, "admin")
+            val v2 = plugins.upload(
+                zip(mapOf("plugin.json" to manifest(""", "network"""").replace("\"settings\"", "\"network\": [\"api.example.org\"], \"settings\""), "server.js" to "thermobox.routes.get('/v', () => 2);")),
+            )
+            assertEquals(setOf("network"), v2.pending!!.newPermissions)
+            assertEquals(listOf("api.example.org"), v2.pending!!.newNetwork)
+            val user = PluginCaller(1, "admin", "ADMIN", AccessScope(true, emptySet(), emptySet()))
+            assertEquals("1", plugins.answer("ax.ibr.test", "GET", "/v", emptyMap(), null, user)!!.body)
+            plugins.approve("ax.ibr.test", v2.pending!!.sha256, true, "admin")
+            assertEquals("2", plugins.answer("ax.ibr.test", "GET", "/v", emptyMap(), null, user)!!.body)
+            plugins.remove("ax.ibr.test", data = false)
+            assertTrue(plugins.list().isEmpty())
+        } finally {
+            plugins.stop()
+        }
+    }
+}

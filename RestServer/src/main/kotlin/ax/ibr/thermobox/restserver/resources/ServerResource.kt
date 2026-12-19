@@ -245,7 +245,7 @@ data class ServerInfoDto(
          * Import of accounts (users/import), provisional passwords and their change (auth/password),
          * the name of the server (PUT server/name).
          */
-        val FEATURES = listOf("user-import", "provisional-passwords", "server-name")
+        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "server-plugins")
 
         fun of(logo: Logo, displayName: String? = null) = ServerInfoDto(
             "ThermoBox", BuildInfo.text, API_VERSIONS, "/api/v2/server/logo?v=${logo.version}", logo.source.name.lowercase(),

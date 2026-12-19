@@ -90,6 +90,17 @@ object PersistenceFactory {
     }
     private val jdbc: JdbcDatabase by jdbcHolder
 
+    // The server plugins' own tables, always in JDBC (JPA knows nothing of them), on a few
+    // connections of their own: a busy plugin never takes those of the requests.
+    private val pluginDbHolder = lazy {
+        migrated
+        JdbcDatabase(databaseUrl(), requireEnv("THERMOBOX_DB_USER"), requireEnv("THERMOBOX_DB_PASSWORD"), maxOpen = 4)
+    }
+
+    /** The tables of the server plugin [pluginId], those it declares ([tables]) and nothing else. */
+    fun getPluginTables(pluginId: String, tables: List<ax.ibr.thermobox.persistence.plugins.PluginTable>): ax.ibr.thermobox.persistence.plugins.PluginTables =
+        ax.ibr.thermobox.persistence.plugins.PluginTables(pluginDbHolder.value, pluginId, tables)
+
     private fun <T> pick(jpa: () -> T, jdbc: (JdbcDatabase) -> T): T = when (mode) {
         AccessMode.JPA -> jpa()
         AccessMode.JDBC -> jdbc(this.jdbc)
@@ -165,6 +176,7 @@ object PersistenceFactory {
     fun close() {
         if (emfHolder.isInitialized() && emf.isOpen) emf.close()
         if (jdbcHolder.isInitialized()) jdbc.close()
+        if (pluginDbHolder.isInitialized()) pluginDbHolder.value.close()
     }
 
     /** Full SQL dump of the database (gzip), with the same connection settings as JPA. */

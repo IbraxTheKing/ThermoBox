@@ -12,7 +12,13 @@ import org.glassfish.jersey.server.ResourceConfig
 import org.glassfish.jersey.server.filter.EncodingFilter
 import java.net.URI
 
-fun main() {
+fun main(args: Array<String>) {
+
+    // `--check-plugins`: whether the server plugins' JavaScript engine works here, then exits
+    if ("--check-plugins" in args) {
+        println(ax.ibr.thermobox.business.plugins.ServerPlugins.selfTest())
+        return
+    }
 
     // Load the JWT config now so a bad THERMOBOX_JWT_SECRET fails at startup, not on the first request.
     val tokenTtl = JwtService.tokenTtl
@@ -56,8 +62,14 @@ fun main() {
     val audit = BusinessFactory.getAuditLog()
     audit.start()
 
+    // Server plugins (Serveur › Plugins serveur): those enabled start, their tasks with them
+    // (THERMOBOX_PLUGINS=false: none on this server).
+    val plugins = BusinessFactory.getServerPlugins()
+    plugins.start()
+
     // Release the database connection pool when the server stops.
     Runtime.getRuntime().addShutdownHook(Thread {
+        plugins.stop()
         alerts.stop()
         audit.stop()
         updates.stop()

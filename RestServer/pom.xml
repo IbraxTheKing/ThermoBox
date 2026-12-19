@@ -205,6 +205,8 @@
                                             <mainClass>ax.ibr.thermobox.restserver.MainKt</mainClass>
                                             <manifestEntries>
                                                 <Class-Path>base.jar</Class-Path>
+                                                <!-- GraalJS (server plugins) ships classes per Java version, under META-INF/versions. -->
+                                                <Multi-Release>true</Multi-Release>
                                             </manifestEntries>
                                         </transformer>
                                     </transformers>
