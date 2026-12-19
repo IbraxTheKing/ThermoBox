@@ -58,6 +58,8 @@ class UserServiceImplTest {
         User user = mock(User.class);
         when(user.getUsername()).thenReturn("alice");
         when(user.getType()).thenReturn(UserType.VIEWER);
+        // A mock gives 0 for a Long, not null: never saved, as said
+        when(user.getId()).thenReturn(null);
         UserServiceImpl service = new UserServiceImpl(dataService);
 
         service.add(user);
