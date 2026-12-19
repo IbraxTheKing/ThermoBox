@@ -337,6 +337,7 @@ class UpdatesTest {
             assertTrue(e.message!!.contains("refused"), e.message)
         }
         assertThrows(IOException::class.java) { t.download(Artifact("base.jar", "https://github.com/x", 1, null), target) }
+        Unit // a @Test returns nothing, or JUnit does not run it
     }
 
     @Test

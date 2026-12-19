@@ -53,7 +53,13 @@ class UserServiceImplTest {
 
     @Test
     void delegatesAddUpdateAndRemoveToDataService() {
+        // A new account (no id yet) with a valid name: add() checks the username, remove() only
+        // reaches the favourites and the accesses of a saved user
         User user = mock(User.class);
+        when(user.getUsername()).thenReturn("alice");
+        when(user.getType()).thenReturn(UserType.VIEWER);
+        // A mock gives 0 for a Long, not null: never saved, as said
+        when(user.getId()).thenReturn(null);
         UserServiceImpl service = new UserServiceImpl(dataService);
 
         service.add(user);
@@ -145,7 +151,7 @@ class RoomTempAttrServiceImplTest {
         when(dataService.getByRoom(3)).thenReturn(Collections.singletonList(attr));
 
         assertEquals(
-                attr,
+                List.of(attr),
                 new RoomTempAttrServiceImpl(dataService).getByRoom(3)
         );
     }
@@ -158,7 +164,7 @@ class RoomTempAttrServiceImplTest {
         when(dataService.getByRoom(room)).thenReturn(Collections.singletonList(attr));
 
         assertEquals(
-                attr,
+                List.of(attr),
                 new RoomTempAttrServiceImpl(dataService).getByRoom(room)
         );
     }
