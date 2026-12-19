@@ -65,7 +65,7 @@ data class PluginManifest(
     val network: List<String>,
     val tables: List<PluginTable>,
     val settings: List<PluginSetting>,
-    /** Folder of the archive that holds the client part (a client plugin), or null. */
+    /** Folder of the archive that holds the client part (a client plugin: its own plugin.json, its main.js…), or null. */
     val client: String?,
 ) {
     fun has(p: PluginPermission): Boolean = p in permissions

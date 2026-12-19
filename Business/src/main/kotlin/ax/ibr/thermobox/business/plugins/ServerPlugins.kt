@@ -315,7 +315,8 @@ class ServerPlugins(
                 runtime.start()
                 val reply = runtime.answer("GET", "/sum", emptyMap(), null, PluginCaller(null, "self-test", null, ax.ibr.thermobox.common.access.AccessScope.ALL))
                 check(reply.status == 200 && reply.body == """{"sum":6,"java":"undefined"}""") { "Unexpected answer ${reply.status}: ${reply.body}" }
-                return "Server plugins: the JavaScript engine works (${org.graalvm.polyglot.Engine.create().use { "GraalJS " + it.version }}, Java ${Runtime.version()})"
+                val js = org.graalvm.polyglot.Engine.newBuilder().option("engine.WarnInterpreterOnly", "false").build().use { e -> e.languages["js"]?.version ?: "?" }
+                return "Server plugins: the JavaScript engine works (GraalJS $js, Java ${Runtime.version()})"
             } finally {
                 runtime.stop()
             }

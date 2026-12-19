@@ -100,7 +100,7 @@ class PluginPackage private constructor(
             require(manifest.main in files) { "The archive has no ${manifest.main} (main of plugin.json)" }
             manifest.client?.let { c ->
                 require(files.keys.any { it.startsWith("$c/") }) { "The archive has no $c folder (client of plugin.json)" }
-                require("$c/manifest.json" in files) { "The client part has no manifest.json ($c/manifest.json)" }
+                require("$c/plugin.json" in files) { "The client part has no plugin.json ($c/plugin.json)" }
             }
             return PluginPackage(manifest, files, sha256(bytes), bytes)
         }
