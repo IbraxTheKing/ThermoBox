@@ -24,6 +24,11 @@
     <!-- Version written into the build (Business: thermobox-version.properties), read by the update
          system. The workflows pass the release tag: mvn -Dthermobox.version=26.11.0 … -->
     <thermobox.version>dev</thermobox.version>
+    <!-- Where this build comes from (AGPL-3.0: the users of a server can get its sources), written
+         into the build too. The workflows pass the repository and the commit they built:
+         mvn -Dthermobox.source=https://github.com/<owner>/<repo> -Dthermobox.commit=<sha> … -->
+    <thermobox.source>https://github.com/IbraxTheKing/ThermoBox</thermobox.source>
+    <thermobox.commit></thermobox.commit>
     <!-- One version of Jackson for every module, the one Jersey 4.0.2 is built with: a databind
          of one version with a core of another fails at runtime (NoSuchMethodError in TokenBuffer,
          a 500 on every change of setpoint once the log of the changes used valueToTree) -->

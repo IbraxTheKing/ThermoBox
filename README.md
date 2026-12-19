@@ -8,6 +8,19 @@ groupe, mises à jour depuis l'interface.
 Ce dépôt est le **serveur** : une API REST en Kotlin (JVM 25), sa base MySQL / MariaDB et le lien
 avec les boîtiers par MQTT. Les interfaces sont à part et passent par cette API :
 
+## Licence et sources
+
+ThermoBox Server est sous licence **GNU AGPL 3.0** ([LICENSE](LICENSE)) : quiconque utilise un
+serveur ThermoBox, même à distance, doit pouvoir obtenir ses sources. Chaque serveur les donne dans
+`GET /api/v2/server/source` (sans connexion), et les clients affichent ce lien.
+
+- Par défaut, c'est le dépôt et le commit d'où vient la version installée (les workflows de
+  publication les inscrivent dans le build, et dans les notes de chaque version).
+- Un serveur qui fait tourner un **fork** doit donner l'adresse de ce fork : un administrateur la
+  règle avec `PUT /api/v2/server/source` (`{"url": "https://github.com/vous/ThermoBox", "note": "ce
+  que le fork change"}`), ou la variable d'environnement `THERMOBOX_SOURCE_URL`.
+
+## Quick Start
 - [Thermobox-Ng-Client](https://github.com/IbraxTheKing/Thermobox-Ng-Client) : web, PWA, iOS,
   Android, Windows, macOS et Linux ;
 - [Thermobox-Client](https://github.com/IbraxTheKing/Thermobox-Client) : applications natives
