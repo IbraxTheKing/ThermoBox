@@ -93,7 +93,7 @@ thermobox.routes.get('/room/:id', (req) => {
 thermobox.onStop(() => thermobox.log.info('arrêté'));
 ```
 
-Les dates passent en ISO 8601 (`2026-12-19T20:00:00Z`) ; un `Date` est converti tout seul.
+Les dates passent en ISO 8601 et sont gardées **en UTC** : `2026-12-19T20:00:00Z`, ou avec un décalage (`+01:00`, converti) ; sans indication, elles sont prises en UTC. Un `Date` est converti tout seul, et les colonnes `datetime` reviennent toujours avec leur `Z`.
 
 ### Limites d'un appel
 

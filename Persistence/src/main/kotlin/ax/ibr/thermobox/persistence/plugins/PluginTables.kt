@@ -106,7 +106,7 @@ class PluginTables(private val db: JdbcDatabase, val pluginId: String, tables: L
     fun insert(table: String, values: Map<String, Any?>): Long {
         val t = table(table)
         val row = clean(t, values)
-        val now = LocalDateTime.now()
+        val now = utcNow()
         val names = listOf("created_at", "updated_at") + row.keys
         val params = listOf<Any?>(now, now) + row.values
         return db.read { cx ->
@@ -122,7 +122,7 @@ class PluginTables(private val db: JdbcDatabase, val pluginId: String, tables: L
         val (sql, params) = whereSql(t, where)
         val set = (row.keys.map { "`$it` = ?" } + "updated_at = ?").joinToString(", ")
         return db.read { cx ->
-            cx.execute("UPDATE `${physical(t.name)}` SET $set$sql LIMIT $MAX_ROWS", *(row.values.toList() + LocalDateTime.now() + params).toTypedArray())
+            cx.execute("UPDATE `${physical(t.name)}` SET $set$sql LIMIT $MAX_ROWS", *(row.values.toList() + utcNow() + params).toTypedArray())
         }
     }
 
@@ -241,19 +241,23 @@ class PluginTables(private val db: JdbcDatabase, val pluginId: String, tables: L
     private fun row(t: PluginTable, rs: ResultSet): Map<String, Any?> {
         val out = LinkedHashMap<String, Any?>()
         out["id"] = rs.getLong("id")
-        out["created_at"] = rs.getTimestamp("created_at")?.toLocalDateTime()?.toString()
-        out["updated_at"] = rs.getTimestamp("updated_at")?.toLocalDateTime()?.toString()
+        out["created_at"] = utc(rs, "created_at")
+        out["updated_at"] = utc(rs, "updated_at")
         for (c in t.columns) {
             out[c.name] = when (c.type) {
                 PluginColumnType.STRING, PluginColumnType.TEXT -> rs.getString(c.name)
                 PluginColumnType.INTEGER -> rs.getLong(c.name).takeUnless { rs.wasNull() }
                 PluginColumnType.NUMBER -> rs.getDouble(c.name).takeUnless { rs.wasNull() }
                 PluginColumnType.BOOLEAN -> rs.getBoolean(c.name).takeUnless { rs.wasNull() }
-                PluginColumnType.DATETIME -> rs.getTimestamp(c.name)?.toLocalDateTime()?.toString()
+                PluginColumnType.DATETIME -> utc(rs, c.name)
             }
         }
         return out
     }
+
+    /** A datetime column as ISO 8601 in UTC (2026-12-19T20:00:00Z). */
+    private fun utc(rs: ResultSet, column: String): String? =
+        rs.getTimestamp(column)?.toLocalDateTime()?.let { java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(it.withNano(it.nano / 1_000_000 * 1_000_000)) + "Z" }
 
     companion object {
         const val MAX_TABLES = 10
@@ -271,12 +275,17 @@ class PluginTables(private val db: JdbcDatabase, val pluginId: String, tables: L
         private fun hash(text: String): String =
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
-        /** 2026-12-19T20:00, 2026-12-19T20:00:00.000, 2026-12-19 20:00:00, with a Z or an offset (converted to the server's time). */
+        private fun utcNow(): LocalDateTime = LocalDateTime.now(java.time.ZoneOffset.UTC).withNano(0)
+
+        /**
+         * The dates of the plugins are kept in UTC: 2026-12-19T20:00:00Z, with an offset
+         * (+01:00, converted), or without (2026-12-19T20:00, 2026-12-19 20:00:00: taken as UTC).
+         */
         fun parseDate(text: String): LocalDateTime? {
             val t = text.trim()
             runCatching { return LocalDateTime.parse(t.replace(' ', 'T')) }
-            runCatching { return java.time.OffsetDateTime.parse(t).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime() }
-            runCatching { return java.time.Instant.parse(t).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }
+            runCatching { return java.time.OffsetDateTime.parse(t).withOffsetSameInstant(java.time.ZoneOffset.UTC).toLocalDateTime() }
+            runCatching { return java.time.Instant.parse(t).atOffset(java.time.ZoneOffset.UTC).toLocalDateTime() }
             return null
         }
     }

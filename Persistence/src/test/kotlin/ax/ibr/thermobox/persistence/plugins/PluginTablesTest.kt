@@ -55,14 +55,19 @@ class PluginTablesTest {
         val five = t.find("weather", listOf(PluginCondition("room", "eq", 5))).single()
         assertEquals(id, five["id"])
         assertEquals(4.5, five["temperature"])
-        assertEquals("2026-12-19T20:00", five["at"])
+        // Kept and given back in UTC
+        assertEquals("2026-12-19T20:00:00Z", five["at"])
+        assertEquals("2026-12-19T19:00:00Z", t.find("weather", listOf(PluginCondition("room", "eq", 5))).single().let {
+            t.update("weather", listOf(PluginCondition("id", "eq", id)), mapOf("at" to "2026-12-19T20:00:00+01:00"))
+            t.find("weather", listOf(PluginCondition("id", "eq", id))).single()["at"]
+        })
         // % and _ are searched as they are
         assertEquals(1, t.find("weather", listOf(PluginCondition("sky", "like", "% cloudy_"))).size)
         assertEquals(0, t.find("weather", listOf(PluginCondition("sky", "like", "%%"))).size)
         assertEquals(listOf(6L, 5L), t.find("weather", listOf(PluginCondition("room", "in", listOf(5, 6))), orderBy = listOf("-at")).map { it["room"] })
         assertEquals(1, t.update("weather", listOf(PluginCondition("room", "eq", 6)), mapOf("temperature" to 2.5)))
         assertEquals(2.5, t.find("weather", listOf(PluginCondition("room", "eq", 6))).single()["temperature"])
-        assertEquals(1, t.delete("weather", listOf(PluginCondition("at", "lt", "2026-12-19T20:30:00"))))
+        assertEquals(1, t.delete("weather", listOf(PluginCondition("at", "lt", "2026-12-19T20:30:00Z"))))
         assertEquals(1L, t.count("weather", emptyList()))
 
         // A new version adds a column: the rows are kept
