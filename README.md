@@ -181,7 +181,7 @@ ThermoBox/
 │   ├── init-env.sh        crée .env avec des secrets aléatoires
 │   └── thermobox-rest.sh  lance le serveur hors Docker et le relance après une mise à jour (systemd…)
 ├── .github/workflows/
-│   ├── nightly.yml        chaque nuit : pré-version AA.MM.0-nightly.N depuis la branche dev
+│   ├── nightly.yml        chaque nuit : pré-version AA.M.0-nightly.N depuis la branche dev
 │   ├── prerelease.yml     à la demande : beta ou rc
 │   ├── release.yml        version publiée à la main : joint RestServer.jar, base.jar, JsfClient.war
 │   ├── docker-image.yml   image Docker de chaque version sur ghcr.io (amd64, arm64)
@@ -251,25 +251,29 @@ ThermoBox utilise le format suivant :
 
 **Versions stables**
 
-`AA.MM.PATCH`
+`AA.M.PATCH`
 
 - `AA` : année de publication, sur deux chiffres.
-- `MM` : mois de publication, de `01` à `12`.
-- `PATCH` : numéro du correctif, commençant à `0` pour chaque nouvelle version mensuelle.
+- `M` : mois de publication, de `1` à `12`, **sans zéro devant depuis 27.1** (`27.1`, pas `27.01`).
+- `PATCH` : numéro du correctif, commençant à `0` pour chaque nouvelle version mensuelle. Sans
+  correctif, `27.1` et `27.1-alpha.1` valent `27.1.0` et `27.1.0-alpha.1`.
+
+L'ancienne écriture (`27.01.0`) est toujours lue par le système de mise à jour : c'est la même version.
 
 Exemples :
 
 - `26.10.0` : première version stable d'octobre 2026.
 - `26.10.1` : première version corrective de la série d'octobre 2026.
 - `26.11.0` : première version stable de novembre 2026, intégrant les nouvelles fonctionnalités prévues pour ce mois.
+- `27.1.0` : première version stable de janvier 2027 (série `27.1`, branche `dev/27.1`).
 
 **Versions de prépublication**
 
 | Format | Utilisation |
 |---|---|
-| `AA.MM.PATCH-nightly.N` | Versions de développement fréquentes, destinées aux tests continus. |
-| `AA.MM.PATCH-beta.N` | Versions bêta destinées aux tests et aux retours des utilisateurs. |
-| `AA.MM.PATCH-rc.N` | Versions candidates à la publication (*Release Candidate*), destinées à la validation finale. |
+| `AA.M.PATCH-nightly.N` | Versions de développement fréquentes, destinées aux tests continus. |
+| `AA.M.PATCH-beta.N` | Versions bêta destinées aux tests et aux retours des utilisateurs. |
+| `AA.M.PATCH-rc.N` | Versions candidates à la publication (*Release Candidate*), destinées à la validation finale. |
 
 Le numéro `N` est un numéro séquentiel commençant à `1` pour chaque série de prépublication.
 
@@ -313,7 +317,7 @@ ThermoBox cherche chaque jour une nouvelle version sur GitHub (et à la demande,
 | Fonctionnelle | 26.11.0 | Nouvelle série : peut modifier la base. Avertissement à accepter, sauvegarde de la base faite d'office, retour arrière non garanti. |
 
 Les prépublications (nightly, beta, rc) ne sont proposées qu'avec `THERMOBOX_UPDATE_CHANNEL=prerelease`.
-Les nightly sont construites chaque nuit depuis la branche `dev/` (`dev/AA.MM` de préférence) et portent
+Les nightly sont construites chaque nuit depuis la branche `dev/` (`dev/AA.M` de préférence) et portent
 le numéro de la prochaine version fonctionnelle : après 26.10.x, `26.11.0-nightly.N`. Les correctifs
 n'ont pas de nightly, ils sont publiés directement en version stable.
 Les beta et les RC se publient à la demande : onglet **Actions** → **Beta / RC** → *Run workflow*,
@@ -333,7 +337,7 @@ Plusieurs serveurs REST peuvent partager le dossier de données (`THERMOBOX_DATA
 appliquée par les autres dans la minute. Chaque étape est affichée pendant l'installation, et les erreurs sont remontées à
 l'administrateur.
 
-**Pour publier une version** : le tag suit `AA.MM.PATCH` ; le workflow `release.yml` joint
+**Pour publier une version** : le tag suit `AA.M.PATCH` ; le workflow `release.yml` joint
 `RestServer.jar`, `base.jar` et `JsfClient.war` (la page « JSF supprimé », voir plus haut) à la version publiée, avec le numéro inscrit dedans
 (`-Dthermobox.version`). Dans les notes, une section `## Migration` (ou des lignes `Migration : …`)
 liste les opérations à faire, et le mot « incompatible » signale une version incompatible :

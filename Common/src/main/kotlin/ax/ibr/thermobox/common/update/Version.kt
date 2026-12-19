@@ -1,15 +1,17 @@
 package ax.ibr.thermobox.common.update
 
 /**
- * ThermoBox version number: `YY.MM.PATCH`, possibly followed by a pre-release
- * (`-nightly.N`, `-beta.N`, `-rc.N`). The `-nightly-N` form of the nightly tags is accepted,
- * as is a `v` prefix.
+ * ThermoBox version number: `YY.M.PATCH` (`27.1.0`, `26.12.3`), possibly followed by a
+ * pre-release (`-nightly.N`, `-alpha.N`, `-beta.N`, `-rc.N`). The month has no leading zero
+ * since 27.1; the older `27.01.0` is still read (the same version). Without a patch, `27.1` and
+ * `27.1-alpha.1` are `27.1.0` and `27.1.0-alpha.1`. The `-nightly-N` form of the nightly tags is
+ * accepted, as is a `v` prefix.
  *
  * `-lts` marks a long-term support version (`26.10.8-lts`, branch `release/26.10`): a stable
  * version, not a pre-release, of its own channel. A server on an LTS is only updated to another,
  * newer LTS; the others may go to any LTS.
  *
- * Two versions are equal when their numbers are (`26.01.0` and `26.1.0`); [tag] keeps the
+ * Two versions are equal when their numbers are (`27.01.0`, `27.1.0` and `27.1`); [tag] keeps the
  * original spelling, the GitHub tag's.
  */
 class Version private constructor(
@@ -31,8 +33,8 @@ class Version private constructor(
     /** Release channel: stable, lts, nightly, beta, rc… */
     val channel: String get() = prerelease ?: "stable"
 
-    /** Monthly series, "26.10": the versions of one series are compatible with each other. */
-    val series: String get() = "$year.${month.toString().padStart(2, '0')}"
+    /** Monthly series, "26.10", "27.1": the versions of one series are compatible with each other. */
+    val series: String get() = "$year.$month"
 
     /** Months since year 0, to count the skipped series. */
     val seriesRank: Int get() = year * 12 + month
@@ -76,7 +78,7 @@ class Version private constructor(
         const val LTS = "lts"
 
         // Digits, dots, letters and dashes only: a parsed tag is also safe as a directory name.
-        private val FORMAT = Regex("""v?(\d{1,3})\.(\d{1,2})\.(\d{1,4})(?:-([a-z]{1,20})[.-]?(\d{1,6})?)?""", RegexOption.IGNORE_CASE)
+        private val FORMAT = Regex("""v?(\d{1,3})\.(\d{1,2})(?:\.(\d{1,4}))?(?:-([a-z]{1,20})[.-]?(\d{1,6})?)?""", RegexOption.IGNORE_CASE)
 
         private fun rank(prerelease: String): Int = when (prerelease) {
             "nightly" -> 0
@@ -92,7 +94,7 @@ class Version private constructor(
             val m = FORMAT.matchEntire(t) ?: return null
             val (a, mo, p, pre, n) = m.destructured
             if (mo.toInt() !in 1..12) return null
-            return Version(t.removePrefix("v").removePrefix("V"), a.toInt(), mo.toInt(), p.toInt(),
+            return Version(t.removePrefix("v").removePrefix("V"), a.toInt(), mo.toInt(), p.toIntOrNull() ?: 0,
                 pre.lowercase().ifEmpty { null }, n.toIntOrNull() ?: 0)
         }
     }

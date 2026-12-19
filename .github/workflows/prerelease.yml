@@ -54,8 +54,8 @@ jobs:
           fi
           commit=$(git rev-parse "origin/$BRANCH")
 
-          # Series: the one after the latest stable (26.10.1 -> 26.11, 26.12.x -> 27.01).
-          stable=$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -n1 || true)
+          # Series: the one after the latest stable (26.10.1 -> 26.11, 26.12.x -> 27.1: no leading zero since 27.1).
+          stable=$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+(\.[0-9]+)?$' | sed 's/^v//' | sort -V | tail -n1 || true)
           if [ -n "$stable" ]; then
             yy=$((10#$(echo "$stable" | cut -d. -f1)))
             mm=$((10#$(echo "$stable" | cut -d. -f2)))
@@ -64,7 +64,7 @@ jobs:
             yy=$((10#$(date -u +%y)))
             mm=$((10#$(date -u +%m)))
           fi
-          base=$(printf '%d.%02d.0' "$yy" "$mm")
+          base=$(printf '%d.%d.0' "$yy" "$mm")
           pattern="^${base//./\\.}-${TYPE}[.-]([0-9]+)$"
 
           if git rev-parse -q --verify "refs/tags/$base" >/dev/null; then
@@ -75,9 +75,23 @@ jobs:
             echo "::warning::An RC of $base already exists: this beta will come before it in the version order."
           fi
 
-          last=$(git tag --list "${base}-${TYPE}*" | sed -nE "s/${pattern}/\1/p" | sort -n | tail -n1 || true)
+          # The same series spelled 27.1-alpha.N or 27.01.0-beta.N (before 27.1) counts too
+          series=$(printf '%d.%d' "$yy" "$mm")
+          padded=$(printf '%d.%02d.0' "$yy" "$mm")
+          if git rev-parse -q --verify "refs/tags/$series" >/dev/null || git rev-parse -q --verify "refs/tags/$padded" >/dev/null; then
+            echo "::error::$series is already published as stable: no more $TYPE for this series."
+            exit 1
+          fi
+          last=""; last_tag=""
+          for b in "$base" "$series" "$padded"; do
+            p="^${b//./\\.}-${TYPE}[.-]([0-9]+)$"
+            n=$(git tag --list "${b}-${TYPE}*" | sed -nE "s/${p}/\1/p" | sort -n | tail -n1 || true)
+            if [ -n "$n" ] && [ "$n" -gt "${last:-0}" ]; then
+              last=$n
+              last_tag=$(git tag --list "${b}-${TYPE}.${n}" "${b}-${TYPE}-${n}" | head -n1)
+            fi
+          done
           if [ -n "$last" ]; then
-            last_tag=$(git tag --list "${base}-${TYPE}.${last}" "${base}-${TYPE}-${last}" | head -n1)
             if [ "$(git rev-list -n1 "$last_tag")" = "$commit" ]; then
               echo "::error::$last_tag was already published from this commit of $BRANCH."
               exit 1
