@@ -82,7 +82,10 @@ jobs:
           file: docker/rest/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: THERMOBOX_VERSION=${{ steps.tags.outputs.version }}
+          build-args: |
+            THERMOBOX_VERSION=${{ steps.tags.outputs.version }}
+            THERMOBOX_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            THERMOBOX_COMMIT=${{ steps.tags.outputs.revision }}
           tags: ${{ steps.tags.outputs.tags }}
           labels: |
             org.opencontainers.image.title=ThermoBox
@@ -90,7 +93,7 @@ jobs:
             org.opencontainers.image.version=${{ steps.tags.outputs.version }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ steps.tags.outputs.revision }}
-            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.licenses=AGPL-3.0
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

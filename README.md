@@ -8,6 +8,18 @@ ThermoBox est une application de supervision thermique permettant la gestion des
 > ([26.12.0](https://github.com/IbraxTheKing/Thermobox-Ng-Client/releases/tag/26.12.0) ou plus récent),
 > qui passe par l'API REST de ce serveur. Voir [Suppression de l'interface JSF](#suppression-de-linterface-jsf-2612).
 
+## Licence et sources
+
+ThermoBox Server est sous licence **GNU AGPL 3.0** ([LICENSE](LICENSE)) : quiconque utilise un
+serveur ThermoBox, même à distance, doit pouvoir obtenir ses sources. Chaque serveur les donne dans
+`GET /api/v2/server/source` (sans connexion), et les clients affichent ce lien.
+
+- Par défaut, c'est le dépôt et le commit d'où vient la version installée (les workflows de
+  publication les inscrivent dans le build, et dans les notes de chaque version).
+- Un serveur qui fait tourner un **fork** doit donner l'adresse de ce fork : un administrateur la
+  règle avec `PUT /api/v2/server/source` (`{"url": "https://github.com/vous/ThermoBox", "note": "ce
+  que le fork change"}`), ou la variable d'environnement `THERMOBOX_SOURCE_URL`.
+
 ## Quick Start
 
 ### Prérequis

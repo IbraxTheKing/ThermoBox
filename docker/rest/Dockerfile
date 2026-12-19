@@ -14,6 +14,9 @@ FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS buil
 WORKDIR /workspace
 # Version written into the build, read by the update system (docker-compose.yml: THERMOBOX_VERSION)
 ARG THERMOBOX_VERSION=dev
+# Where the build comes from (AGPL-3.0): the repository and the commit (docker-image.yml)
+ARG THERMOBOX_SOURCE=https://github.com/IbraxTheKing/ThermoBox
+ARG THERMOBOX_COMMIT=
 
 COPY pom.xml ./
 COPY ibr-utils ./ibr-utils
@@ -24,7 +27,8 @@ COPY RestServer ./RestServer
 COPY Base ./Base
 
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -ntp -Pdeploy -DskipTests -Dthermobox.version=${THERMOBOX_VERSION} clean package
+    mvn -B -ntp -Pdeploy -DskipTests -Dthermobox.version=${THERMOBOX_VERSION} \
+        -Dthermobox.source=${THERMOBOX_SOURCE} -Dthermobox.commit=${THERMOBOX_COMMIT} clean package
 
 # ---------------------------------------------------------------------------
 # Runtime image

@@ -114,7 +114,8 @@ jobs:
       - name: Build (Maven, deploy profile)
         if: steps.version.outputs.build == 'true'
         # -Dthermobox.version: the version the update system reads in the build
-        run: mvn -B -Pdeploy -DskipTests -Dthermobox.version=${{ steps.version.outputs.tag }} package
+        # -Dthermobox.source / commit: where the build comes from (AGPL-3.0, GET /api/v2/server/source)
+        run: mvn -B -Pdeploy -DskipTests -Dthermobox.version=${{ steps.version.outputs.tag }} -Dthermobox.source=${{ github.server_url }}/${{ github.repository }} -Dthermobox.commit=${{ steps.version.outputs.commit }} package
 
       # The three files of deploy/, plus the whole folder in an archive
       - name: Gather the deliverables
@@ -122,7 +123,8 @@ jobs:
         run: |
           mkdir -p dist
           cp deploy/base.jar deploy/RestServer.jar deploy/JsfClient.war dist/
-          zip -j "dist/thermobox-${{ steps.version.outputs.tag }}.zip" deploy/base.jar deploy/RestServer.jar deploy/JsfClient.war
+          bash scripts/provenance.sh text "${{ steps.version.outputs.tag }}" "${{ steps.version.outputs.commit }}" "${{ steps.version.outputs.branch }}" > dist/SOURCE.txt
+          zip -j "dist/thermobox-${{ steps.version.outputs.tag }}.zip" deploy/base.jar deploy/RestServer.jar deploy/JsfClient.war dist/SOURCE.txt
           ls -l dist
 
       - name: Create the pre-release
@@ -135,6 +137,7 @@ jobs:
             --target "${{ steps.version.outputs.commit }}" \
             --prerelease \
             --title "$tag ($(date -u +%Y-%m-%d), ${{ steps.version.outputs.branch }})" \
+            --notes "$(bash scripts/provenance.sh markdown "$tag" "${{ steps.version.outputs.commit }}" "${{ steps.version.outputs.branch }}")" \
             --generate-notes
 
   # The Docker image of the nightly (ghcr.io/<owner>/thermobox:<tag> and :nightly)
