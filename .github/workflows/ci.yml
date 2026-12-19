@@ -36,6 +36,10 @@ jobs:
       THERMOBOX_DB_USER: thermobox
       THERMOBOX_DB_PASSWORD: thermobox
       THERMOBOX_JWT_SECRET: ci-only-secret-of-at-least-thirty-two-bytes
+      # The JDBC tests against the database of the runner (emptied before each of them)
+      THERMOBOX_TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/thermobox
+      THERMOBOX_TEST_DB_USER: thermobox
+      THERMOBOX_TEST_DB_PASSWORD: thermobox
     steps:
       - uses: actions/checkout@v4
 
