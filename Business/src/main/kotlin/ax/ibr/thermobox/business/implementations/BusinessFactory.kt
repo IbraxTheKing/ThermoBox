@@ -139,4 +139,18 @@ object BusinessFactory {
 
     /** Every change made through the API; its daily purge is started by the program (Main). */
     fun getAuditLog(): AuditLog = auditLogInstance
+
+    // --- Server plugins (Serveur › Plugins serveur)
+
+    private val serverPluginsInstance by lazy {
+        ax.ibr.thermobox.business.plugins.ServerPlugins(
+            directory = alertConfigInstance.dataDirectory.resolve("plugins"),
+            locks = { PersistenceFactory.getAlertDataService() },
+            tablesOf = { id, tables -> PersistenceFactory.getPluginTables(id, tables) },
+            data = ax.ibr.thermobox.business.plugins.BusinessPluginData(),
+        )
+    }
+
+    /** The server plugins; started by the program (Main). */
+    fun getServerPlugins(): ax.ibr.thermobox.business.plugins.ServerPlugins = serverPluginsInstance
 }

@@ -66,6 +66,11 @@ jobs:
       - name: Build and test
         run: mvn -B -Pdeploy verify
 
+      # The deployment jars as they are shipped: the server plugins' JavaScript engine (GraalJS,
+      # shaded in RestServer.jar) must start there too, not only in the tests
+      - name: Server plugins in the shaded jar
+        run: java -jar deploy/RestServer.jar --check-plugins
+
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@v4

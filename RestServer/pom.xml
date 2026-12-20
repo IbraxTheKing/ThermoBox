@@ -205,6 +205,10 @@
                                             <mainClass>ax.ibr.thermobox.restserver.MainKt</mainClass>
                                             <manifestEntries>
                                                 <Class-Path>base.jar</Class-Path>
+                                                <!-- GraalJS (server plugins) ships classes per Java version, under META-INF/versions. -->
+                                                <Multi-Release>true</Multi-Release>
+                                                <!-- Truffle loads its native support library (System.load): allowed, without the warning of Java 24+ -->
+                                                <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
                                             </manifestEntries>
                                         </transformer>
                                     </transformers>
