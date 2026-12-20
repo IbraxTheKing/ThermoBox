@@ -32,7 +32,21 @@ class VersionTest {
             "26.10.1-nightly-1", "26.10.1", "26.11.0-beta.1", "26.11.0", "27.1.0").map { v(it) }
         assertEquals(order, order.shuffled().sorted())
         assertEquals(v("26.01.0"), v("26.1.0"))
-        assertEquals("26.01", v("26.1.0").series)
+        assertEquals("26.1", v("26.01.0").series)
+    }
+
+    @Test
+    fun `series 27_1, with or without a patch`() {
+        assertEquals("27.1", v("27.1.0").series)
+        assertEquals(v("27.1.0"), v("27.01.0"))
+        assertEquals(v("27.1.0"), v("27.1"))
+        assertEquals(v("27.1.0-alpha.1"), v("27.1-alpha.1"))
+        assertEquals("27.1-alpha.1", v("27.1-alpha.1").tag)
+        val order = listOf("26.12.3", "27.1-nightly.1", "27.1.0-alpha.1", "27.1.0-beta.1", "27.1", "27.1.1", "27.2.0", "27.10.0", "27.12.1", "28.1.0").map { v(it) }
+        assertEquals(order, order.shuffled().sorted())
+        assertEquals(UpdateType.PATCH, v("27.1.1").typeFrom(v("27.01.0")))
+        assertNull(Version.parse("27"))
+        assertNull(Version.parse("27.13"))
     }
 
     @Test

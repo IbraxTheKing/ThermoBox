@@ -11,6 +11,7 @@ import ax.ibr.thermobox.restserver.branding.LogoSource
 import ax.ibr.thermobox.restserver.branding.ServerLogo
 import ax.ibr.thermobox.restserver.branding.ServerName
 import ax.ibr.thermobox.restserver.monitoring.ServerMetricsDto
+import ax.ibr.thermobox.restserver.source.SourceCode
 import ax.ibr.utils.rest.PublicEndpoint
 import ax.ibr.utils.rest.RequiresAuth
 import ax.ibr.utils.rest.RequiresRole
@@ -192,6 +193,49 @@ class ServerResource {
     }
 
     /** What the server process uses right now: CPU, memory, threads (ADMIN; see ServerMetricsDto). */
+    /**
+     * Where the sources of this server are (AGPL-3.0, section 13), for everyone, signed in or not:
+     * {"license": "AGPL-3.0", "url": "https://github.com/…", "official": "https://github.com/IbraxTheKing/ThermoBox",
+     *  "modified": false, "origin": "build", "note": null, "version": "27.1.0", "commit": "1c140ea…",
+     *  "commitUrl": "https://github.com/…/tree/1c140ea…", "buildSource": "https://github.com/…"}
+     *
+     * `url`: what an ADMIN set (their fork), else THERMOBOX_SOURCE_URL, else the repository the build
+     * comes from. `modified`: the sources are not the official repository's.
+     */
+    @GET
+    @Path("/source")
+    @PublicEndpoint
+    @Produces(MediaType.APPLICATION_JSON)
+    fun source(): SourceDto = SourceDto.of(SourceCode.instance)
+
+    /**
+     * Where the sources of this server are (ADMIN), when it runs a fork: {"url": "https://…", "note": "…"}.
+     * The note (500 characters) says what the fork changes. A blank URL goes back to the build's.
+     */
+    @PUT
+    @Path("/source")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RequiresRole("ADMIN")
+    @Audited("source.set")
+    fun putSource(request: SourceRequest?): Response = try {
+        SourceCode.instance.set(request?.url, request?.note)
+        Response.ok(source()).build()
+    } catch (e: IllegalArgumentException) {
+        Response.status(Response.Status.BAD_REQUEST).entity(mapOf("error" to e.message)).build()
+    } catch (e: Exception) {
+        Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+            .entity(mapOf("error" to "The data folder is not writable: ${e.message}")).build()
+    }
+
+    /** Back to the sources of the build (ADMIN). */
+    @DELETE
+    @Path("/source")
+    @Produces(MediaType.APPLICATION_JSON)
+    @RequiresRole("ADMIN")
+    @Audited("source.reset")
+    fun deleteSource(): Response = putSource(null)
+
     @GET
     @Path("/metrics")
     @Produces(MediaType.APPLICATION_JSON)
@@ -237,6 +281,9 @@ data class ServerInfoDto(
     val features: List<String> = FEATURES,
     /** The name an ADMIN gave the server, null when none ([name] is always "ThermoBox", the product). */
     val displayName: String? = null,
+    /** Where its sources are (AGPL-3.0): GET /api/v2/server/source says more. */
+    val source: String? = null,
+    val license: String = SourceCode.LICENSE,
 ) {
     companion object {
         val API_VERSIONS = listOf("v1", "v2")
@@ -245,13 +292,49 @@ data class ServerInfoDto(
          * Import of accounts (users/import), provisional passwords and their change (auth/password),
          * the name of the server (PUT server/name).
          */
-        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "server-plugins")
+        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "source-code", "server-plugins")
 
         fun of(logo: Logo, displayName: String? = null) = ServerInfoDto(
             "ThermoBox", BuildInfo.text, API_VERSIONS, "/api/v2/server/logo?v=${logo.version}", logo.source.name.lowercase(),
             displayName = displayName,
+            source = runCatching { SourceCode.instance.url() }.getOrDefault(BuildInfo.source),
         )
     }
+}
+
+/** GET /api/v2/server/source */
+data class SourceDto(
+    val license: String,
+    val url: String,
+    val official: String,
+    val modified: Boolean,
+    /** admin, environment or build */
+    val origin: String,
+    val note: String?,
+    val version: String,
+    val commit: String?,
+    val commitUrl: String?,
+    /** The repository the build was made from (the workflows write it in). */
+    val buildSource: String,
+) {
+    companion object {
+        fun of(code: SourceCode): SourceDto {
+            val url = code.url()
+            // The commit of the build is a commit of the build's repository, not of a fork set afterwards
+            val commitUrl = SourceCode.commitUrl(BuildInfo.source, BuildInfo.commit)
+            return SourceDto(
+                SourceCode.LICENSE, url, BuildInfo.OFFICIAL_SOURCE,
+                !url.equals(BuildInfo.OFFICIAL_SOURCE, ignoreCase = true) || !BuildInfo.source.equals(BuildInfo.OFFICIAL_SOURCE, ignoreCase = true),
+                code.origin(), code.custom().note, BuildInfo.text, BuildInfo.commit, commitUrl, BuildInfo.source,
+            )
+        }
+    }
+}
+
+/** PUT /api/v2/server/source */
+class SourceRequest {
+    var url: String? = null
+    var note: String? = null
 }
 
 /** PUT /api/v2/server/name */
