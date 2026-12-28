@@ -105,7 +105,10 @@
                                     <artifactSet>
                                         <!-- The server has them already: its own must be used -->
                                         <excludes>
-                                            <exclude>ax.ibr:*</exclude>
+                                            <exclude>ax.ibr:Business</exclude>
+                                            <exclude>ax.ibr:Persistence</exclude>
+                                            <exclude>ax.ibr:Common</exclude>
+                                            <exclude>ax.ibr:ibr-utils</exclude>
                                             <exclude>org.jetbrains.kotlin:*</exclude>
                                             <exclude>org.jetbrains:annotations</exclude>
                                         </excludes>
