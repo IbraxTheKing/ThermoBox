@@ -109,6 +109,6 @@ Le dossier `client/` est un plugin client ordinaire (son `plugin.json`, son `mai
 2. Serveur › Plugins serveur › Envoyer, puis Approuver.
 3. Le journal du plugin dit s'il a démarré, ses tâches et ses routes.
 
-`java -jar RestServer.jar --check-plugins` vérifie le moteur sans rien lancer d'autre.
+Le serveur doit avoir **PluginEngine** installé (Serveur › Plugins). `java -jar RestServer.jar --check-plugins PluginEngine.jar` vérifie le moteur sans rien lancer d'autre.
 
-Le code du bac à sable : `Business/src/main/kotlin/ax/ibr/thermobox/business/plugins/` (et `thermobox-plugin-prelude.js`), les tables : `Persistence/…/plugins/PluginTables.kt`.
+Le code du bac à sable : le module `PluginEngine/` (GraalJS et `thermobox-plugin-prelude.js`) ; les règles (manifeste, approbation, sites) : `Business/src/main/kotlin/ax/ibr/thermobox/business/plugins/`, les tables : `Persistence/…/plugins/PluginTables.kt`.

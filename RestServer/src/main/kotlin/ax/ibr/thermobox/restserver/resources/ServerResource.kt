@@ -1,6 +1,7 @@
 package ax.ibr.thermobox.restserver.resources
 
 import ax.ibr.thermobox.restserver.audit.Audited
+import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.business.settings.Range
 import ax.ibr.thermobox.business.settings.TemperatureLimits
 import ax.ibr.thermobox.business.settings.TemperatureLimitsStore
@@ -290,12 +291,18 @@ data class ServerInfoDto(
 
         /**
          * Import of accounts (users/import), provisional passwords and their change (auth/password),
-         * the name of the server (PUT server/name).
+         * the name of the server (PUT server/name), the plugin engine that can be installed
+         * (plugin-engine).
          */
-        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "source-code", "server-plugins")
+        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "source-code", "plugin-engine")
+
+        /** With « server-plugins » once the engine is installed: the clients show nothing of the plugins without it. */
+        fun features(): List<String> =
+            if (runCatching { BusinessFactory.getServerPlugins().active }.getOrDefault(false)) FEATURES + "server-plugins" else FEATURES
 
         fun of(logo: Logo, displayName: String? = null) = ServerInfoDto(
             "ThermoBox", BuildInfo.text, API_VERSIONS, "/api/v2/server/logo?v=${logo.version}", logo.source.name.lowercase(),
+            features = features(),
             displayName = displayName,
             source = runCatching { SourceCode.instance.url() }.getOrDefault(BuildInfo.source),
         )

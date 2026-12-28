@@ -140,6 +140,9 @@ class ServerPluginResource {
         Response.status(Response.Status.NOT_FOUND).entity(mapOf("error" to e.message)).build()
     } catch (e: IllegalArgumentException) {
         Response.status(Response.Status.BAD_REQUEST).entity(mapOf("error" to e.message)).build()
+    } catch (e: IllegalStateException) {
+        // No engine
+        Response.status(Response.Status.CONFLICT).entity(mapOf("error" to e.message)).build()
     } catch (e: Exception) {
         Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(mapOf("error" to (e.message ?: e.javaClass.simpleName))).build()
     }
@@ -192,7 +195,7 @@ class PluginApiResource {
 }
 
 data class ServerPluginsDto(
-    /** False: THERMOBOX_PLUGINS=false, no plugin runs on this server. */
+    /** False: no engine installed, or THERMOBOX_PLUGINS=false; no plugin runs on this server. */
     val active: Boolean,
     val plugins: List<ServerPluginDto>,
 )
