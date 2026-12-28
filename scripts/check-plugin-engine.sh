@@ -22,7 +22,8 @@ PID=
 fail() { echo "::error::$1"; echo "--- server"; tail -60 "$LOG"; exit 1; }
 trap '[ -n "$PID" ] && kill "$PID" 2>/dev/null; wait 2>/dev/null; rm -rf "$DATA"' EXIT
 start() {
-  java -Xmx256m -jar deploy/RestServer.jar >>"$LOG" 2>&1 & PID=$!
+  # With the options of a small machine: the engine must fit in them too
+  java @docker/rest/small.jvmopts -jar deploy/RestServer.jar >>"$LOG" 2>&1 & PID=$!
   for _ in $(seq 1 90); do curl -sf "$API/server" >/dev/null && return; kill -0 "$PID" 2>/dev/null || fail "the server stopped"; sleep 1; done
   fail "the server does not answer"
 }

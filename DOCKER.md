@@ -56,7 +56,8 @@ données (`innodb_buffer_pool_size`, 128 Mo seulement sans réglage, ce qui obli
 dès que l'historique grossit). Les statistiques internes de MySQL (`performance_schema`, ~200 Mo) sont
 coupées. Tout se change dans `.env` : `REST_MEMORY`, `REST_JAVA_OPTS`, `MYSQL_MEMORY`,
 `MYSQL_BUFFER_POOL`, `MYSQL_PERFORMANCE_SCHEMA`, `THERMOBOX_DB_POOL_SIZE`. Un petit site (quelques
-dizaines de boîtiers) tourne avec la moitié ; pour un gros historique, donnez plutôt plus de cache à
+dizaines de boîtiers) tourne avec environ 250 Mo en tout, avec `compose.small.yml`
+([mesures](wiki/Petites-machines.md)) ; pour un gros historique, donnez plutôt plus de cache à
 MySQL (`MYSQL_BUFFER_POOL=1G`, avec `MYSQL_MEMORY` au-dessus). `loadtest/` mesure l'effet d'un réglage.
 
 Avec ces valeurs par défaut, 400 utilisateurs qui changent de page toutes les 2 s, sur une base de 4

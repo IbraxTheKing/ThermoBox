@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.yml -f compose.small.yml up -d
 #
 # or once and for all in .env: COMPOSE_FILE=docker-compose.yml:compose.small.yml
-# For a home or a site of a few dozen devices. Measured in wiki/Petites-machines.md.
+# For a home or a site of a few dozen devices. Measured: wiki/Petites-machines.md.
 
 services:
 
