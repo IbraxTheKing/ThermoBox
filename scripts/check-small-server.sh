@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 JRE=eclipse-temurin:25-jre
-export PASSWORD=admin
+export PASSWORD=password123 # of the accounts of DatabaseSeeder
 WORK=$(mktemp -d); chmod 777 "$WORK"
 cleanup() { docker rm -f tb-small-rest tb-small-mysql >/dev/null 2>&1 || true; }
 trap cleanup EXIT

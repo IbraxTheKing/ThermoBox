@@ -5,6 +5,7 @@ const times = [];
 let failed = 0;
 const post = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: process.env.PASSWORD }) });
 const { token } = await post.json();
+if (!token) throw new Error(`login: HTTP ${post.status}`);
 const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
 const get = async (path) => {
   const t = performance.now();
