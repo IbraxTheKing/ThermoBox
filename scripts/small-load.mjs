@@ -10,7 +10,7 @@ const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' }
 const get = async (path) => {
   const t = performance.now();
   const r = await fetch(base + path, { headers }).catch(() => null);
-  const body = r?.ok ? await r.json() : (failed++, null);
+  const body = r?.ok ? await r.json() : (failed++ || console.error(`${path}: HTTP ${r?.status} ${(await r?.text())?.slice(0, 200)}`), null);
   times.push(performance.now() - t);
   return body;
 };
@@ -21,7 +21,7 @@ const ids = [];
   if (typeof n.id === 'number') ids.push(n.id);
   Object.values(n).forEach(walk);
 })(await get('/hierarchy/tree'));
-const iso = (t) => new Date(t).toISOString().slice(0, 19);
+const iso = (t) => new Date(t).toISOString();
 const end = Date.now() + seconds * 1000;
 await Promise.all(Array.from({ length: people }, async () => {
   while (Date.now() < end) {
