@@ -14,6 +14,8 @@ import org.graalvm.polyglot.Engine
 class GraalPluginEngine : PluginEngine {
 
     private val engineHolder = lazy {
+        // The compiler of GraalVM is never there on an ordinary JVM: not worth a warning at each start
+        if (System.getProperty(ATTACH_WARNING) == null) System.setProperty(ATTACH_WARNING, "ignore")
         Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build()
     }
 
@@ -26,5 +28,9 @@ class GraalPluginEngine : PluginEngine {
 
     override fun close() {
         if (engineHolder.isInitialized()) engineHolder.value.close(true)
+    }
+
+    private companion object {
+        const val ATTACH_WARNING = "polyglotimpl.AttachLibraryFailureAction"
     }
 }

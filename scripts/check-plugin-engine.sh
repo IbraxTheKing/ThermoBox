@@ -63,7 +63,9 @@ sleep 5; memory "with the engine and a plugin"
 
 echo "== after a restart"
 stop; start; login 'Checked-by-the-CI-42'
-expect 200 "$(call GET /plugin-api/ax.ibr.check/count)" "the plugin after a restart"
+# The server answers before its plugins are started: they never hold it up
+for _ in $(seq 1 30); do features | grep -qw server-plugins && [ "$(call GET /plugin-api/ax.ibr.check/count)" = 200 ] && break; sleep 1; done
+[ "$(jq . "$DATA/out")" = 2 ] || expect 200 "$(call GET /plugin-api/ax.ibr.check/count)" "the plugin after a restart"
 [ "$(cat "$DATA/out")" = 2 ] || fail "the plugin answered $(cat "$DATA/out")"
 
 echo "== removed"
