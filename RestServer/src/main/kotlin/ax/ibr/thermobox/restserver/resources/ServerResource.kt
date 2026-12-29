@@ -13,6 +13,8 @@ import ax.ibr.thermobox.restserver.branding.ServerLogo
 import ax.ibr.thermobox.restserver.branding.ServerName
 import ax.ibr.thermobox.restserver.monitoring.ServerMetricsDto
 import ax.ibr.thermobox.restserver.source.SourceCode
+import ax.ibr.thermobox.restserver.tls.HttpsEndpoint
+import ax.ibr.thermobox.restserver.tls.HttpsStatus
 import ax.ibr.utils.rest.PublicEndpoint
 import ax.ibr.utils.rest.RequiresAuth
 import ax.ibr.utils.rest.RequiresRole
@@ -237,6 +239,36 @@ class ServerResource {
     @Audited("source.reset")
     fun deleteSource(): Response = putSource(null)
 
+    /** HTTPS of the server: on or off, its port, its certificate (ADMIN). */
+    @GET
+    @Path("/https")
+    @Produces(MediaType.APPLICATION_JSON)
+    @RequiresRole("ADMIN")
+    fun https(): HttpsStatus = HttpsEndpoint.instance.status()
+
+    /**
+     * {"enabled": true}: the API answers in HTTPS too, at once and after each start; HTTP goes on
+     * answering. 409 when the machine decides (THERMOBOX_HTTPS) or when it cannot start.
+     */
+    @PUT
+    @Path("/https")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @RequiresRole("ADMIN")
+    @Audited("https.set")
+    fun putHttps(request: HttpsRequest?): Response = try {
+        val on = request?.enabled ?: throw IllegalArgumentException("enabled is required")
+        HttpsEndpoint.instance.set(on)
+        Response.ok(HttpsEndpoint.instance.status()).build()
+    } catch (e: IllegalArgumentException) {
+        Response.status(Response.Status.BAD_REQUEST).entity(mapOf("error" to e.message)).build()
+    } catch (e: IllegalStateException) {
+        Response.status(Response.Status.CONFLICT).entity(mapOf("error" to e.message)).build()
+    } catch (e: Exception) {
+        Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+            .entity(mapOf("error" to "The data folder is not writable: ${e.message}")).build()
+    }
+
     @GET
     @Path("/metrics")
     @Produces(MediaType.APPLICATION_JSON)
@@ -285,6 +317,8 @@ data class ServerInfoDto(
     /** Where its sources are (AGPL-3.0): GET /api/v2/server/source says more. */
     val source: String? = null,
     val license: String = SourceCode.LICENSE,
+    /** The port where it also answers in HTTPS, null when HTTPS is off. */
+    val httpsPort: Int? = null,
 ) {
     companion object {
         val API_VERSIONS = listOf("v1", "v2")
@@ -298,16 +332,19 @@ data class ServerInfoDto(
 
         /** With « server-plugins » once the engine is installed: the clients show nothing of the plugins without it. */
         fun features(): List<String> =
-            if (runCatching { BusinessFactory.getServerPlugins().active }.getOrDefault(false)) FEATURES + "server-plugins" else FEATURES
+            FEATURES + listOfNotNull("https", "server-plugins".takeIf { runCatching { BusinessFactory.getServerPlugins().active }.getOrDefault(false) })
 
         fun of(logo: Logo, displayName: String? = null) = ServerInfoDto(
             "ThermoBox", BuildInfo.text, API_VERSIONS, "/api/v2/server/logo?v=${logo.version}", logo.source.name.lowercase(),
             features = features(),
             displayName = displayName,
             source = runCatching { SourceCode.instance.url() }.getOrDefault(BuildInfo.source),
+            httpsPort = runCatching { HttpsEndpoint.instance.port }.getOrNull(),
         )
     }
 }
+
+data class HttpsRequest(var enabled: Boolean? = null)
 
 /** GET /api/v2/server/source */
 data class SourceDto(

@@ -20,7 +20,8 @@ RUN useradd --system --create-home --home-dir /home/thermobox thermobox \
 
 USER thermobox
 
-EXPOSE 8080
+# HTTP, and HTTPS once it is turned on
+EXPOSE 8080 8443
 
 ENV THERMOBOX_DB_URL='jdbc:mysql://mysql:3306/thermobox' \
     THERMOBOX_DB_USER='thermobox' \
