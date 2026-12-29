@@ -78,7 +78,15 @@ jobs:
 
       # Installed and removed through the API, on a server that runs
       - name: Install the engine on a running server
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/check-plugin-engine.sh
+
+      # A new engine on the servers already released, and the other way round
+      - name: The engine and the released servers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-engine-compat.sh
 
       # In containers of the size of compose.small.yml, half a core each, under load; the table
       # is in the summary of the run

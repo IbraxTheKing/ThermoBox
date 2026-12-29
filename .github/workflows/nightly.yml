@@ -133,6 +133,8 @@ jobs:
           mkdir -p dist
           # PluginEngine.jar is an option, apart: it is not in the zip
           cp deploy/base.jar deploy/RestServer.jar deploy/JsfClient.war deploy/PluginEngine.jar dist/
+          # What the engine says of itself, for a server to know before it downloads it
+          unzip -p deploy/PluginEngine.jar thermobox-plugin-engine.properties > dist/PluginEngine.properties
           bash scripts/provenance.sh text "${{ steps.version.outputs.tag }}" "${{ steps.version.outputs.commit }}" "${{ steps.version.outputs.branch }}" > dist/SOURCE.txt
           zip -j "dist/thermobox-${{ steps.version.outputs.tag }}.zip" deploy/base.jar deploy/RestServer.jar deploy/JsfClient.war dist/SOURCE.txt
           ls -l dist

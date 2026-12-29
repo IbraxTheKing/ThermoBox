@@ -229,6 +229,10 @@ data class PendingDto(
     val tables: List<TableDto>,
     val clientPart: Boolean,
     val warnings: List<String>,
+    /** The PluginEngine versions it works with: « 27.1 or later ». */
+    val engine: String? = null,
+    val engineMin: String? = null,
+    val engineMax: String? = null,
 )
 
 data class ServerPluginDto(
@@ -254,6 +258,10 @@ data class ServerPluginDto(
     val approvedBy: String?,
     val sha256: String?,
     val pending: PendingDto?,
+    /** The PluginEngine versions it works with: « 27.1 or later »; null when it does not say. */
+    val engine: String? = null,
+    val engineMin: String? = null,
+    val engineMax: String? = null,
 ) {
     companion object {
         private fun tables(m: PluginManifest) = m.tables.map { t ->
@@ -293,6 +301,7 @@ data class ServerPluginDto(
                 approvedBy = s?.approvedBy,
                 sha256 = s?.sha256,
                 pending = p?.let(::pending),
+                engine = m?.engine?.text, engineMin = m?.engine?.min, engineMax = m?.engine?.max,
             )
         }
 
@@ -306,6 +315,7 @@ data class ServerPluginDto(
                 tables = tables(m),
                 clientPart = m.client != null,
                 warnings = p.warnings,
+                engine = m.engine?.text, engineMin = m.engine?.min, engineMax = m.engine?.max,
             )
         }
     }

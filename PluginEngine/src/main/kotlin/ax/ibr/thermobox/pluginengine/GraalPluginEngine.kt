@@ -19,7 +19,7 @@ class GraalPluginEngine : PluginEngine {
         Engine.newBuilder("js").option("engine.WarnInterpreterOnly", "false").build()
     }
 
-    override val api: Int get() = PluginEngine.API
+    override val api: Int get() = SERVER_API
 
     override val description: String
         get() = "GraalJS " + (engineHolder.value.languages["js"]?.version ?: "?")
@@ -31,6 +31,8 @@ class GraalPluginEngine : PluginEngine {
     }
 
     private companion object {
+        /** The same as server-api in thermobox-plugin-engine.properties. */
+        const val SERVER_API = 1
         const val ATTACH_WARNING = "polyglotimpl.AttachLibraryFailureAction"
     }
 }
