@@ -49,6 +49,10 @@ fun main(args: Array<String>) {
     val port = System.getenv("THERMOBOX_HTTP_PORT")?.toIntOrNull() ?: 8080
     val baseUri = URI.create("http://$host:$port/")
 
+    // An empty database: its first ADMIN account, with a provisional password (never printed).
+    // Before the port opens: whoever sees the server answer can log in.
+    FirstAdmin.ensure()?.let(::println)
+
     val server = JettyHttpContainerFactory.createServer(
         baseUri,
         config
@@ -56,9 +60,6 @@ fun main(args: Array<String>) {
 
     // In HTTPS too, on a port of its own, when an administrator (or THERMOBOX_HTTPS) turned it on
     https.attach(server)
-
-    // An empty database: its first ADMIN account, with a provisional password (never printed)
-    FirstAdmin.ensure()?.let(::println)
 
     // Listen to the boxes
     BusinessFactory.getDriver().listen()
