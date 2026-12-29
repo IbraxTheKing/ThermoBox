@@ -3,6 +3,7 @@
 **Administrer**
 - [Installer le serveur](Installer-le-serveur)
 - [Configuration](Configuration)
+- [Trouver le serveur](Trouver-le-serveur)
 - [HTTPS](HTTPS)
 - [Premier compte et utilisateurs](Premier-compte-et-utilisateurs)
 - [Accès et groupes](Acces-et-groupes)

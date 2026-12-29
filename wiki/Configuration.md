@@ -20,6 +20,7 @@ mode Pro, limites de température, alertes, sources du fork…).
 | `THERMOBOX_MQTT_URL` | `tcp://localhost:1883` | Broker MQTT (`ssl://hôte:8883` pour TLS) |
 | `THERMOBOX_MQTT_USER` / `THERMOBOX_MQTT_PASSWORD` | *aucun* | Identifiants du broker, s'il en demande |
 | `THERMOBOX_HTTP_HOST` / `THERMOBOX_HTTP_PORT` | `localhost` / `8080` | Écoute du serveur REST (`0.0.0.0` pour le réseau) |
+| `THERMOBOX_DISCOVERY` | `true` (`false` dans l'image Docker) | Le serveur s'annonce sur le réseau local, voir [Trouver le serveur](Trouver-le-serveur) |
 | `THERMOBOX_HTTPS` | vide | HTTPS en plus de HTTP. Vide : un administrateur l'active depuis un client. `true` ou `false` : décidé ici. Voir [HTTPS](HTTPS) |
 | `THERMOBOX_HTTPS_PORT` / `THERMOBOX_HTTPS_PUBLIC_PORT` | `8443` / le même | Port écouté, et port vu par les clients si un conteneur en publie un autre |
 | `THERMOBOX_TLS_CERT` + `THERMOBOX_TLS_KEY` | | Votre certificat et sa clé (PEM) |
