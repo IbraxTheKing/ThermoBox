@@ -32,7 +32,7 @@ jobs:
         env:
           DOCKER_BUILDKIT: ${{ matrix.buildkit }}
         run: |
-          echo "// changed" >> "$(find RestServer/src/main -name '*.java' | head -1)"
+          echo "// changed" >> "$(find RestServer/src/main -name '*.kt' | head -1)"
           time docker build -f docker/rest/Dockerfile -t thermobox/rest:local .
       - name: Starts
         run: |
