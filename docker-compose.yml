@@ -84,6 +84,8 @@ services:
       # Memory of the JVM (the container's limit must stay above -Xmx, see REST_MEMORY)
       JAVA_OPTS: ${REST_JAVA_OPTS:--Xms64m -Xmx768m -XX:G1PeriodicGCInterval=60000 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true}
       THERMOBOX_HTTP_HOST: 0.0.0.0
+      # Announced on the local network: only heard from a container with network_mode: host
+      THERMOBOX_DISCOVERY: ${THERMOBOX_DISCOVERY:-false}
       THERMOBOX_HTTP_PORT: "8080"
     ports:
       - "${REST_PORT:-8080}:8080"

@@ -75,6 +75,7 @@ USER thermobox
 # (docker-compose.yml / .env). An empty THERMOBOX_JWT_SECRET would crash the server
 # (JwtService needs at least 32 bytes when it is set).
 ENV THERMOBOX_HTTP_HOST=0.0.0.0 \
+    THERMOBOX_DISCOVERY=false \
     THERMOBOX_HTTP_PORT=8080 \
     THERMOBOX_DATA_DIR=/var/lib/thermobox \
     THERMOBOX_IMAGE_VERSION=${THERMOBOX_VERSION} \

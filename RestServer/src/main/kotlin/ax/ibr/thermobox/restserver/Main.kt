@@ -8,6 +8,7 @@ import ax.ibr.thermobox.business.plugins.ServerPlugins
 import ax.ibr.thermobox.business.security.JwtService
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.business.users.FirstAdmin
+import ax.ibr.thermobox.restserver.discovery.NetworkAnnouncer
 import ax.ibr.thermobox.restserver.update.RestComponent
 import org.glassfish.jersey.jetty.JettyHttpContainerFactory
 import org.glassfish.jersey.message.GZipEncoder
@@ -75,8 +76,13 @@ fun main(args: Array<String>) {
     val pluginEngine = BusinessFactory.getPluginEngine()
     pluginEngine.start()
 
+    // Found by the clients of the local network (THERMOBOX_DISCOVERY=false: not announced)
+    val announcer = NetworkAnnouncer(port, host)
+    announcer.start()
+
     // Release the database connection pool when the server stops.
     Runtime.getRuntime().addShutdownHook(Thread {
+        announcer.stop()
         plugins.stop()
         pluginEngine.stop()
         alerts.stop()
