@@ -278,6 +278,31 @@ class UpdatesTest {
     }
 
     @Test
+    fun `from 26_12 to the 27_1 LTS`() = FakeGitHub().use { gh ->
+        gh.releases = "[${gh.publish("27.1.0-lts", java = 25)},${gh.publish("27.1.0-beta.1", java = 25, prerelease = true)}," +
+            "${gh.publish("26.12.0")},${gh.publish("26.10.8-lts")}]"
+
+        // Java 23: offered, but it says what to do before anything is downloaded
+        val old = service(configuration(gh), Fake(Component.REST), installed = "26.12.1", java = 23)
+        assertEquals(listOf("27.1.0-lts"), old.check().available.map { it.version.tag })
+        val blocked = old.prepare("27.1.0-lts").checks.single { it.level == CheckLevel.BLOCKING }
+        assertTrue(blocked.title.contains("needs Java 25"), blocked.title)
+        assertTrue(blocked.detail.contains("thermobox:27.1.0-lts"), blocked.detail)
+        assertThrows(IllegalStateException::class.java) { old.install("27.1.0-lts", "admin", InstallOptions(true, true)) }
+
+        // Java 25: installed
+        val rest = Fake(Component.REST)
+        val service = service(configuration(gh), rest, installed = "26.12.1", java = 25)
+        service.check()
+        val prep = service.prepare("27.1.0-lts")
+        assertFalse(prep.checks.any { it.level == CheckLevel.BLOCKING || it.title == "Test version" }, prep.checks.toString())
+        assertTrue(prep.backupRequired)
+        service.install("27.1.0-lts", "admin", InstallOptions(backupDatabase = false, risksAccepted = true))
+        assertEquals(InstallationState.RESTARTING, await(service, ::finished).state)
+        assertEquals("27.1.0-lts", service.directory.current())
+    }
+
+    @Test
     fun `GitHub errors are reported`() = FakeGitHub().use { gh ->
         gh.status = 403
         val state = service(configuration(gh), Fake(Component.REST)).check()
