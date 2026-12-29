@@ -41,10 +41,25 @@ Règles :
 | `27.1.0-nightly.N` | Développement, chaque nuit depuis `dev/` |
 | `27.1.0-alpha.N`, `-beta.N`, `-rc.N` | Préversions : tests, retours, puis validation finale |
 | `26.10.8-lts` | Version à support long de la série 26.10 (branche `release/26.10`) |
+| `27.1.0-lts` | Version à support long de la série 27.1 (branche `release/27.1`) |
 
 Ordre : nightly < alpha < beta < rc < stable ; une LTS vient après la stable du même numéro.
 Une **série** (`26.10`) regroupe des versions compatibles entre elles : passer d'une série à une autre
 est une mise à jour fonctionnelle (la base peut changer).
+
+## Versions à support long (LTS)
+
+| Série | Branche | Prise en charge jusqu'à |
+|---|---|---|
+| **27.1** | `release/27.1` | **fin janvier 2028** (1 an) |
+| 26.10 | `release/26.10` | la date annoncée dans ses notes |
+
+Une LTS ne reçoit que des correctifs de bugs et de sécurité. Deux choses avancent sans elle et restent
+compatibles avec elle pendant toute sa durée :
+
+- **PluginEngine** : la 27.1 LTS peut recevoir un moteur plus récent (27.2, 27.3…), voir
+  [Plugins serveur](Plugins-serveur). Ses plugins continuent de marcher ;
+- **les clients** : ils suivent leur propre rythme et parlent à toutes les versions prises en charge.
 
 ## Tags
 

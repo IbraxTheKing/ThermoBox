@@ -67,7 +67,7 @@ Docker en détail : [DOCKER.md](DOCKER.md). Chaque module a aussi son README, au
 ## Versions
 
 `AA.M.PATCH` (`26.12.3`, `27.1.0`), une série par mois ; préversions nightly, bêta et RC ; versions à
-support long `-lts`. Détails : [Branches et versions](https://github.com/IbraxTheKing/ThermoBox/wiki/Branches-et-versions).
+support long `-lts` (**27.1**, prise en charge jusqu'à fin janvier 2028). Détails : [Branches et versions](https://github.com/IbraxTheKing/ThermoBox/wiki/Branches-et-versions).
 
 ## Licence
 

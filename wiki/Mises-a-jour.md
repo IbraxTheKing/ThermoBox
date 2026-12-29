@@ -14,7 +14,7 @@ Le serveur cherche chaque jour une nouvelle version sur GitHub (et à la demande
 
 - **stable** (défaut) : les versions stables seulement.
 - **prerelease** (`THERMOBOX_UPDATE_CHANNEL=prerelease`) : aussi les nightly, bêtas et RC.
-- **LTS** (`26.10.8-lts`…) : versions à support long, sans nouvelles fonctionnalités. Elles sont
+- **LTS** (`27.1.0-lts`, prise en charge jusqu'à fin janvier 2028 ; `26.10.8-lts`…) : versions à support long, sans nouvelles fonctionnalités. Elles sont
   séparées du reste dans le client ; un serveur en LTS ne passe qu'à une **LTS plus récente**, les
   autres serveurs peuvent passer à n'importe quelle LTS.
 
