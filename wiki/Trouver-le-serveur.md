@@ -5,7 +5,7 @@ Les clients listent les serveurs ThermoBox du réseau local sur leur page de con
 ## Comment ça marche
 
 1. Le serveur **s'annonce** (mDNS, service `_thermobox._tcp`, comme une imprimante). Il dit son nom, sa version, son adresse et son port HTTP : ce que `GET /api/v2/server` dit déjà à tout le monde.
-2. Si rien n'est trouvé, le client peut **chercher** : il essaie les ports 8080 et 8443 des adresses de son propre réseau. Cela ne se fait que si l'utilisateur le demande.
+2. Si rien n'est trouvé, le client peut **chercher** : il essaie le port 8080 des adresses de son propre réseau. Cela ne se fait que si l'utilisateur le demande.
 
 | Client | Annonce | Recherche |
 |---|---|---|
