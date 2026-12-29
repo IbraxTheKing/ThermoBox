@@ -48,11 +48,17 @@ interface PluginRuntime {
  * PluginEngine module: GraalJS, about 40 MB) is a package of its own, installed when the
  * administrator wants plugins ([PluginEngineManager]) and found there by [java.util.ServiceLoader].
  *
- * [API] is to be increased when anything PluginEngine.jar uses of the server changes: an engine
- * made for another one is not loaded.
+ * The two are of any version: an engine newer than the server is installed on it (the engine 27.2 on
+ * a server 27.1), and an engine older than the server goes on running. So what an engine uses of the
+ * server (this file, [PluginPackage], [PluginManifest], [PluginData], [PluginHttp], [PluginLog],
+ * PluginTables) **only grows**: nothing there is removed, renamed or given another type.
+ *
+ * [API] is increased when something is added that an engine may need. An engine asks for the
+ * smallest one it works with ([api]); one that asks for more than the server has is refused.
+ * CI runs this engine on the servers, and the engines on this server, of `PluginEngine/compat.txt`.
  */
 interface PluginEngine : AutoCloseable {
-    /** The API it was compiled with: a method, for the value not to be taken from the server's. */
+    /** The smallest [API] of the server it works with (written in the engine, never the server's value). */
     val api: Int
 
     /** « GraalJS 25.0.1 » */

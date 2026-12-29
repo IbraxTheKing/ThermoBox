@@ -10,15 +10,26 @@ Un serveur ThermoBox **n'a pas** de support des plugins au départ : le moteur q
 
 Pour l'installer, dans le client Angular ou natif : **Serveur › Plugins › Installer PluginEngine** (administrateurs). Le serveur :
 
-1. télécharge `PluginEngine.jar` depuis la release GitHub de **sa propre version** (SHA-256 vérifié, comme les mises à jour) ;
+1. télécharge `PluginEngine.jar` depuis la release GitHub de **sa version**, ou de celle que vous choisissez (SHA-256 vérifié, comme les mises à jour) ;
 2. l'essaie (un petit plugin est démarré et appelé) avant de remplacer quoi que ce soit ;
 3. le charge, **sans redémarrer**, et démarre les plugins déjà approuvés.
 
-Après une mise à jour du serveur, le moteur de la nouvelle version est installé tout seul au démarrage.
+### Choisir la version de PluginEngine
+
+Le moteur a sa propre version : un serveur 27.1 LTS peut recevoir le PluginEngine 27.2 dès qu'il sort, sans changer de version de serveur. La page liste les versions publiées et dit, pour chacune, si elle convient. Les préversions n'apparaissent que sur le canal des préversions, ou si votre serveur en est une.
+
+**Changer de moteur ne casse pas vos plugins** :
+
+- chaque plugin déclare les versions de PluginEngine avec lesquelles il marche ;
+- un moteur incompatible avec un plugin **activé** est refusé, l'ancien reste en place et la page nomme le plugin. Mettez-le à jour, ou désactivez-le ;
+- si un plugin qui tournait ne démarre plus avec le nouveau moteur, l'ancien est remis tout seul ;
+- un nouveau moteur garde toutes les fonctions des précédents : c'est vérifié à chaque modification du code.
+
+Après une mise à jour du serveur, un moteur plus ancien que lui est mis à jour tout seul au démarrage, avec les mêmes garanties. Un moteur plus récent, que vous avez choisi, est gardé.
 
 **Retirer PluginEngine** (même page) arrête les plugins et supprime le fichier. Les plugins, leurs réglages et leurs tables restent : ils repartent si vous le réinstallez. La mémoire est entièrement rendue au redémarrage suivant.
 
-**Serveur sans Internet** (ou compilé par vous) : déposez le `PluginEngine.jar` de la même version dans `engine/` du dossier de données (`THERMOBOX_DATA_DIR`), puis cliquez sur Installer. Ce fichier ne s'envoie pas depuis un client : c'est du code exécuté avec tous les droits du serveur, seul quelqu'un qui a accès à la machine peut le choisir.
+**Serveur sans Internet** (ou compilé par vous) : déposez le `PluginEngine.jar` voulu dans `engine/` du dossier de données (`THERMOBOX_DATA_DIR`), puis cliquez sur Installer. Ce fichier ne s'envoie pas depuis un client : c'est du code exécuté avec tous les droits du serveur, seul quelqu'un qui a accès à la machine peut le choisir.
 
 ## Ce qu'un plugin peut faire, et ce qu'il ne peut pas
 

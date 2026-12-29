@@ -1,8 +1,11 @@
 package ax.ibr.thermobox.pluginengine
 
+import ax.ibr.thermobox.business.plugins.EngineRange
 import ax.ibr.thermobox.business.plugins.PluginCaller
 import ax.ibr.thermobox.business.plugins.PluginData
 import ax.ibr.thermobox.business.plugins.PluginEngine
+import ax.ibr.thermobox.business.plugins.PluginEngineFile
+import ax.ibr.thermobox.business.plugins.PluginEngineInfo
 import ax.ibr.thermobox.business.plugins.PluginEngineManager
 import ax.ibr.thermobox.business.plugins.PluginHttp
 import ax.ibr.thermobox.business.plugins.PluginManifest
@@ -41,7 +44,7 @@ class ServerPluginsTest {
     }
 
     private fun manifest(extra: String = "") = """
-        { "id": "ax.ibr.test", "name": "Test", "version": "1.0.0", "main": "server.js",
+        { "id": "ax.ibr.test", "name": "Test", "version": "1.0.0", "engine": "27.1", "main": "server.js",
           "permissions": ["rooms.read", "routes", "tasks"$extra],
           "settings": [{ "key": "greeting", "label": "Greeting", "type": "string", "default": "Bonjour" },
                        { "key": "token", "label": "Token", "type": "string", "secret": true }] }
@@ -175,9 +178,103 @@ class ServerPluginsTest {
     }
 
     @Test
-    fun `the engine works, and its API is the one of this server`() {
-        assertEquals(PluginEngine.API, engine.api)
+    fun `the engine works, and says what it needs`() {
+        val info = PluginEngineFile.info(GraalPluginEngine::class.java.getResourceAsStream("/thermobox-plugin-engine.properties")!!)!!
+        assertEquals(info.serverApi, engine.api)
+        assertTrue(engine.api <= PluginEngine.API)
         assertTrue(ServerPlugins.selfTest(engine).startsWith("GraalJS"))
+    }
+
+    @Test
+    fun `a plugin says the engines it works with`() {
+        fun range(json: String) = PluginManifest.parse("""{"id":"a.b","name":"x","version":"1.0","engine":$json}""".toByteArray()).engine
+        assertEquals(EngineRange("27.1"), range("\"27.1\""))
+        assertEquals(EngineRange("27.1", "27.6"), range("""{"min":"27.1","max":"27.6"}"""))
+        assertNull(range("null"))
+        for (bad in listOf("27", "\"v27\"", "{}", """{"max":"27.6"}""", """{"min":"27.6","max":"27.1"}""")) assertThrows<IllegalArgumentException>(bad) { range(bad) }
+
+        val e = PluginEngineInfo("27.6.2", pluginsFrom = "27.1")
+        assertNull(e.refuses(EngineRange("27.1")))
+        assertNull(e.refuses(EngineRange("27.6")))
+        assertNull(e.refuses(EngineRange("27.1", "27.6")))
+        assertNull(e.refuses(null))
+        assertNotNull(e.refuses(EngineRange("27.10")))
+        assertNotNull(e.refuses(EngineRange("27.6.3")))
+        assertNotNull(e.refuses(EngineRange("27.1", "27.5")))
+        // An engine that gave up on old plugins still runs the one whose author tried it
+        val later = PluginEngineInfo("28.1.0", pluginsFrom = "27.10")
+        assertNotNull(later.refuses(EngineRange("27.1")))
+        assertNull(later.refuses(EngineRange("27.1", "28.1")))
+        assertNull(PluginEngineInfo("dev").refuses(EngineRange("99.1")))
+        assertNotNull(PluginEngineInfo("28.1", serverApi = PluginEngine.API + 1).refusesServer())
+        assertNull(PluginEngineInfo("28.1", serverApi = PluginEngine.API).refusesServer())
+    }
+
+    @Test
+    fun `an engine that would stop a plugin in use is refused`(@TempDir dir: Path) {
+        var info = PluginEngineInfo("27.1.0", pluginsFrom = "27.1")
+        val plugins = ServerPlugins(dir, { throw IllegalStateException() }, { _, _ -> throw IllegalStateException() }, data, { engine }, enabled = true, engineInfo = { info })
+        fun archive(range: String) = zip(mapOf("plugin.json" to manifest().replace("\"engine\": \"27.1\"", "\"engine\": $range"), "server.js" to "thermobox.routes.get('/v', () => 1);"))
+        try {
+            // Not said, or for another engine: not installed
+            assertThrows<IllegalArgumentException> { plugins.upload(archive("null")) }
+            val later = plugins.upload(archive("\"27.2\""))
+            assertTrue(later.pending!!.warnings.any { it.contains("27.2") }, later.pending!!.warnings.toString())
+            assertThrows<IllegalArgumentException> { plugins.approve("ax.ibr.test", later.pending!!.sha256, true, "admin") }
+
+            val ok = plugins.upload(archive("""{"min":"27.1","max":"27.2"}"""))
+            assertTrue(plugins.approve("ax.ibr.test", ok.pending!!.sha256, true, "admin").running)
+            assertTrue(plugins.blockers(PluginEngineInfo("27.2.4")).isEmpty())
+            assertEquals(listOf("ax.ibr.test"), plugins.blockers(PluginEngineInfo("27.3.0")).map { it.id })
+            assertEquals(setOf("ax.ibr.test"), plugins.runningIds())
+
+            // Turned off, it holds nothing back
+            plugins.setEnabled("ax.ibr.test", false)
+            assertTrue(plugins.blockers(PluginEngineInfo("27.3.0")).isEmpty())
+
+            // It does not start in an engine it is not made for
+            info = PluginEngineInfo("27.3.0")
+            val r = plugins.setEnabled("ax.ibr.test", true)
+            assertFalse(r.running)
+            assertTrue(r.error!!.contains("27.2"), r.error)
+        } finally {
+            plugins.stop()
+        }
+    }
+
+    /**
+     * The promise made to the plugins: `contract/<version>/server.js` uses all an engine of that
+     * version offered and says what it got. These files are **never changed**: an engine that
+     * fails here breaks the plugins of that version. A new function goes in a new folder.
+     */
+    @Test
+    fun `the plugins of the earlier engines still work`(@TempDir dir: Path) {
+        for (version in listOf("27.1")) {
+            fun file(name: String) = String(javaClass.getResourceAsStream("/contract/$version/$name")!!.readAllBytes(), Charsets.UTF_8)
+            val rich = object : PluginData {
+                override fun rooms(scope: AccessScope?) = listOf(mapOf("id" to 3L, "name" to "Salle 3", "kind" to "room", "parent" to null, "children" to emptyList<Long>()))
+                override fun current(id: Long, scope: AccessScope?) = mapOf("id" to id, "average" to 20.5, "setpoint" to 21.0, "setpointFrom" to 1L)
+                override fun history(id: Long, from: Instant, to: Instant, scope: AccessScope?) = listOf(mapOf("date" to from.toString(), "value" to 19.5))
+            }
+            val plugins = ServerPlugins(dir.resolve(version), { throw IllegalStateException() }, { _, _ -> throw IllegalStateException() }, rich, { engine }, enabled = true)
+            try {
+                val sent = plugins.upload(zip(mapOf("plugin.json" to file("plugin.json"), "server.js" to file("server.js"))))
+                val r = plugins.approve("ax.ibr.contract", sent.pending!!.sha256, true, "admin")
+                assertTrue(r.running, r.error ?: "")
+                assertEquals(listOf(PluginTask("named", 5), PluginTask("task2", 60)), r.tasks)
+                val user = PluginCaller(7, "alice", "VIEWER", AccessScope(true, emptySet(), emptySet()))
+                for (method in listOf("GET", "POST", "PUT", "DELETE")) {
+                    val reply = plugins.answer("ax.ibr.contract", method, "/echo/a%20b", mapOf("q" to "1"), if (method == "GET") null else """{"x":1}""", user)!!
+                    assertEquals(200, reply.status, reply.body)
+                    assertEquals("""{"method":"$method","path":"/echo/a%20b","name":"a b","q":"1","body":${if (method == "GET") "null" else """{"x":1}"""},"user":{"id":7,"username":"alice","role":"VIEWER"}}""", reply.body)
+                }
+                val checks = plugins.answer("ax.ibr.contract", "GET", "/checks", emptyMap(), null, user)!!
+                assertEquals("[]", checks.body, "Broken for the plugins of $version")
+                assertEquals(418, plugins.answer("ax.ibr.contract", "GET", "/teapot", emptyMap(), null, user)!!.status)
+            } finally {
+                plugins.stop()
+            }
+        }
     }
 
     @Test

@@ -22,6 +22,7 @@ Limites : 5 Mo, 200 fichiers, 20 Mo une fois décompressée.
   "license": "AGPL-3.0",
   "homepage": "https://github.com/IbraxTheKing/Thermobox-Plugins",
   "minServer": "27.1",
+  "engine": "27.1",
   "main": "server.js",
   "permissions": ["rooms.read", "storage", "network", "tasks", "routes", "client"],
   "network": ["api.open-meteo.com"],
@@ -40,6 +41,8 @@ Limites : 5 Mo, 200 fichiers, 20 Mo une fois décompressée.
 ```
 
 - `id` : nom de domaine inversé (`ax.example.nom`), minuscules, chiffres, points et tirets.
+- `engine` : **obligatoire**, les versions de PluginEngine avec lesquelles le plugin marche. `"27.1"` : la 27.1 et les suivantes (le bon choix en général, un nouveau moteur garde les fonctions des précédents). `{ "min": "27.1", "max": "27.6" }` : jusqu'à la 27.6 comprise, si vous dépendez de quelque chose qui peut changer ; le serveur refusera alors un moteur plus récent tant que le plugin est activé.
+- `minServer` : facultatif, la version du serveur lui-même.
 - `permissions` : voir [Plugins serveur](Plugins-serveur). Le serveur refuse un manifeste incohérent (des sites sans `network`, des tables sans `storage`, `client` sans dossier…).
 - `network` : des noms d'hôtes (`api.example.org`, ou `*.example.org` pour ses sous-domaines). Pas d'adresse IP, pas de port.
 - `tables` : jusqu'à 10 tables de 40 colonnes. Types : `string` (255 caractères, indexable), `text` (60 000, non indexé), `integer`, `number`, `boolean`, `datetime`. Chaque table a en plus `id`, `created_at` et `updated_at`, remplis par le serveur. Une nouvelle version peut ajouter des tables et des colonnes ; celles qui disparaissent du manifeste sont gardées.
@@ -102,6 +105,14 @@ Les dates passent en ISO 8601 et sont gardées **en UTC** : `2026-12-19T20:00:00
 ## La partie client
 
 Le dossier `client/` est un plugin client ordinaire (son `plugin.json`, son `main.js`), envoyé aux clients qui acceptent les plugins du serveur. Il appelle les routes de son plugin serveur avec `thermobox.api.get('/now')`, sans permission en plus. Pour qu'il marche dans **le client Angular et le client natif** sans rien réécrire, ses vues utilisent les composants déclaratifs (`view.show([...])`) : voir la documentation des plugins du client.
+
+## Compatibilité
+
+Tout ce qui est décrit ici pour un moteur existe encore dans les suivants, avec le même résultat. Côté code, trois choses le garantissent :
+
+- `PluginEngine/src/test/resources/contract/27.1/server.js` utilise toute l'API de la 27.1 et n'est **jamais modifié** ; une fonction nouvelle va dans un nouveau dossier (`contract/27.2/`) ;
+- `scripts/check-engine-compat.sh` installe le nouveau moteur sur les serveurs déjà publiés, et leurs moteurs sur le nouveau serveur (liste : `PluginEngine/compat.txt`) ;
+- `thermobox-plugin-engine.properties` : `server-api`, ce que le moteur demande au serveur, et `plugins-from`, les plus anciens plugins qu'il accepte. Augmenter l'un ou l'autre laisse quelqu'un de côté.
 
 ## Essayer
 

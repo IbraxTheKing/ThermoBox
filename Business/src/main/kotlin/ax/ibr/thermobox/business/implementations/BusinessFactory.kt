@@ -149,6 +149,7 @@ object BusinessFactory {
             tablesOf = { id, tables -> PersistenceFactory.getPluginTables(id, tables) },
             data = ax.ibr.thermobox.business.plugins.BusinessPluginData(),
             engine = { pluginEngineInstance.engine },
+            engineInfo = { pluginEngineInstance.info },
         )
     }
 
@@ -160,6 +161,8 @@ object BusinessFactory {
             allowed = { serverPluginsInstance.allowed },
             onReady = { serverPluginsInstance.start() },
             onStop = { serverPluginsInstance.haltAll() },
+            blockers = { serverPluginsInstance.blockers(it) },
+            running = { serverPluginsInstance.runningIds() },
         )
     }
 

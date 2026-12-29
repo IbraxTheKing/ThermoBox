@@ -5,8 +5,14 @@
 #
 # Needs MySQL (THERMOBOX_DB_USER / THERMOBOX_DB_PASSWORD, root password in MYSQL_ROOT_PASSWORD,
 # "root" by default): it works in a database of its own, thermobox_engine, dropped at the start.
+#
+# SERVER_JAR, ENGINE_JAR: another server, or another engine, than those of deploy/ (the two are of
+# any version, see scripts/check-engine-compat.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+OTHERS=${SERVER_JAR:-}${ENGINE_JAR:-}
+SERVER_JAR=${SERVER_JAR:-deploy/RestServer.jar}
+ENGINE_JAR=${ENGINE_JAR:-deploy/PluginEngine.jar}
 
 PORT=${PORT:-18080}
 DATA=$(mktemp -d)
@@ -15,6 +21,7 @@ API=http://127.0.0.1:$PORT/api/v2
 export THERMOBOX_DATA_DIR=$DATA THERMOBOX_HTTP_HOST=127.0.0.1 THERMOBOX_HTTP_PORT=$PORT
 export THERMOBOX_DB_URL="jdbc:mysql://127.0.0.1:3306/thermobox_engine?allowPublicKeyRetrieval=true&useSSL=false"
 export THERMOBOX_ADMIN_PASSWORD=Provisional-1234 THERMOBOX_UPDATE_CHECK=false THERMOBOX_DRIVER=simulated
+export THERMOBOX_UPDATE_CHANNEL=prerelease THERMOBOX_GITHUB_TOKEN=${GH_TOKEN:-}
 
 mysql -h 127.0.0.1 -uroot -p"${MYSQL_ROOT_PASSWORD:-root}" -e "DROP DATABASE IF EXISTS thermobox_engine; CREATE DATABASE thermobox_engine CHARACTER SET utf8mb4; GRANT ALL ON thermobox_engine.* TO '${THERMOBOX_DB_USER:-thermobox}'@'%';" 2>/dev/null
 
@@ -23,7 +30,7 @@ fail() { echo "::error::$1"; echo "--- server"; tail -60 "$LOG"; exit 1; }
 trap '[ -n "$PID" ] && kill "$PID" 2>/dev/null; wait 2>/dev/null; rm -rf "$DATA"' EXIT
 start() {
   # With the options of a small machine: the engine must fit in them too
-  java @docker/rest/small.jvmopts -jar deploy/RestServer.jar >>"$LOG" 2>&1 & PID=$!
+  java @docker/rest/small.jvmopts -jar "$SERVER_JAR" >>"$LOG" 2>&1 & PID=$!
   for _ in $(seq 1 90); do curl -sf "$API/server" >/dev/null && return; kill -0 "$PID" 2>/dev/null || fail "the server stopped"; sleep 1; done
   fail "the server does not answer"
 }
@@ -44,13 +51,13 @@ sleep 5; memory "without the engine"
 features | grep -qw plugin-engine || fail "plugin-engine is not announced"
 features | grep -qw server-plugins && fail "server-plugins is announced without the engine"
 mkdir -p "$DATA/plugin"
-echo '{"id":"ax.ibr.check","name":"Check","version":"1.0.0","permissions":["routes","storage"],"tables":{"notes":{"columns":{"text":"string"}}}}' > "$DATA/plugin/plugin.json"
+echo '{"id":"ax.ibr.check","name":"Check","version":"1.0.0","engine":"27.1","permissions":["routes","storage"],"tables":{"notes":{"columns":{"text":"string"}}}}' > "$DATA/plugin/plugin.json"
 echo "const t = thermobox.db.table('notes'); thermobox.routes.get('/count', () => { t.insert({ text: 'x' }); return t.count({}); });" > "$DATA/plugin/server.js"
 (cd "$DATA/plugin" && zip -q ../check.tbsplugin plugin.json server.js)
 expect 409 "$(call POST /server-plugins --data-binary @"$DATA/check.tbsplugin" -H 'Content-Type: application/octet-stream')" "an archive without the engine"
 
 echo "== installed (the file put in the folder, as on a server without Internet)"
-mkdir -p "$DATA/engine" && cp deploy/PluginEngine.jar "$DATA/engine/"
+mkdir -p "$DATA/engine" && cp "$ENGINE_JAR" "$DATA/engine/PluginEngine.jar"
 expect 202 "$(call POST /plugin-engine/install)" "install"
 for _ in $(seq 1 60); do call GET /plugin-engine >/dev/null; [ "$(jq .installing "$DATA/out")" = false ] && break; sleep 1; done
 jq -c . "$DATA/out"
@@ -61,6 +68,31 @@ expect 200 "$(call POST /server-plugins/ax.ibr.check/approve -H 'Content-Type: a
 expect 200 "$(call GET /plugin-api/ax.ibr.check/count)" "the plugin"
 [ "$(cat "$DATA/out")" = 1 ] || fail "the plugin answered $(cat "$DATA/out")"
 sleep 5; memory "with the engine and a plugin"
+
+installed() { for _ in $(seq 1 90); do call GET /plugin-engine >/dev/null; [ "$(jq .installing "$DATA/out")" = false ] && break; sleep 1; done; jq -c '{version,running,error}' "$DATA/out"; }
+if [ -z "$OTHERS" ]; then
+  echo "== refused: an engine that would stop the plugin, or made for a later server"
+  refused() { # what it says of itself, what the refusal says
+    cp "$ENGINE_JAR" "$DATA/engine/PluginEngine.jar"
+    printf '%b' "$1" > "$DATA/thermobox-plugin-engine.properties"
+    (cd "$DATA" && zip -q engine/PluginEngine.jar thermobox-plugin-engine.properties)
+    expect 202 "$(call POST /plugin-engine/install)" "install"; installed
+    jq -r .error "$DATA/out" | grep -q "$2" || fail "not refused"
+    [ "$(jq .running "$DATA/out")" = true ] || fail "the engine in use was stopped"
+    rm -f "$DATA/engine/PluginEngine.jar"
+  }
+  refused 'version=28.1.0\nserver-api=1\nplugins-from=28.1\n' 'Check 1.0.0'
+  refused 'version=28.1.0\nserver-api=99\n' 'newer ThermoBox server'
+
+  echo "== another version, from its release"
+  expect 200 "$(call GET /plugin-engine/versions)" "versions"
+  jq -r '.[] | "\(.version) \(.compatible) \(.blockers | length)"' "$DATA/out"
+  other=$(jq -r '[.[] | select(.compatible != false)][-1].version' "$DATA/out")
+  [ "$other" != null ] || fail "no version listed"
+  expect 202 "$(call POST "/plugin-engine/install?version=$other")" "install $other"; installed
+  [ "$(jq -r .version "$DATA/out")" = "$other" ] || fail "the engine is not $other"
+  [ "$(jq .running "$DATA/out")" = true ] || fail "$other does not run"
+fi
 
 echo "== after a restart"
 stop; start; login 'Checked-by-the-CI-42'

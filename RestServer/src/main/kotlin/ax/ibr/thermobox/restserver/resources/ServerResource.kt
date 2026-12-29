@@ -292,9 +292,9 @@ data class ServerInfoDto(
         /**
          * Import of accounts (users/import), provisional passwords and their change (auth/password),
          * the name of the server (PUT server/name), the plugin engine that can be installed
-         * (plugin-engine).
+         * (plugin-engine), at a version of one's choice (plugin-engine-versions).
          */
-        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "source-code", "plugin-engine")
+        val FEATURES = listOf("user-import", "provisional-passwords", "server-name", "source-code", "plugin-engine", "plugin-engine-versions")
 
         /** With « server-plugins » once the engine is installed: the clients show nothing of the plugins without it. */
         fun features(): List<String> =

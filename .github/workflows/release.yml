@@ -58,7 +58,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash scripts/provenance.sh text "$TAG" "$(git rev-parse HEAD)" > deploy/SOURCE.txt
-          gh release upload "$TAG" deploy/RestServer.jar deploy/base.jar deploy/PluginEngine.jar deploy/JsfClient.war deploy/SOURCE.txt --clobber
+          unzip -p deploy/PluginEngine.jar thermobox-plugin-engine.properties > deploy/PluginEngine.properties
+          gh release upload "$TAG" deploy/RestServer.jar deploy/base.jar deploy/PluginEngine.jar deploy/PluginEngine.properties deploy/JsfClient.war deploy/SOURCE.txt --clobber
 
       # The hand-written notes stay; where the version comes from is added below them, once
       # (replaced when the workflow runs again)

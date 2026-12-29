@@ -41,6 +41,7 @@ data class PluginSetting(
  *   "id": "ax.ibr.weather", "name": "Météo", "version": "1.0.0",
  *   "description": "…", "author": "…", "license": "AGPL-3.0", "homepage": "https://…",
  *   "minServer": "27.1",
+ *   "engine": "27.1",                  or { "min": "27.1", "max": "27.6" }
  *   "main": "server.js",
  *   "permissions": ["rooms.read", "storage", "network", "tasks", "routes", "client"],
  *   "network": ["api.open-meteo.com"],
@@ -60,6 +61,8 @@ data class PluginManifest(
     val license: String?,
     val homepage: String?,
     val minServer: String?,
+    /** The PluginEngine versions it works with; null: an archive older than this declaration. */
+    val engine: EngineRange?,
     val main: String,
     val permissions: Set<PluginPermission>,
     val network: List<String>,
@@ -121,6 +124,8 @@ data class PluginManifest(
                 require(Regex("^\\d{2}\\.\\d{1,2}(\\.\\d{1,4})?$").matches(it)) { "plugin.json: minServer must look like 27.1" }
             }
 
+            val engine = engine(root.get("engine"))
+
             val permissions = list(root, "permissions").map { PluginPermission.of(it) }.toSet()
 
             val network = list(root, "network").map { it.trim().lowercase() }.distinct()
@@ -148,6 +153,7 @@ data class PluginManifest(
                 license = text("license", 60),
                 homepage = homepage,
                 minServer = minServer,
+                engine = engine,
                 main = main,
                 permissions = permissions,
                 network = network,
@@ -155,6 +161,29 @@ data class PluginManifest(
                 settings = settings,
                 client = client,
             )
+        }
+
+        private val ENGINE = Regex("^\\d{2}\\.\\d{1,2}(\\.\\d{1,4})?$")
+
+        /** « 27.1 », or { min, max }. */
+        private fun engine(node: JsonNode?): EngineRange? {
+            if (node == null || node.isNull) return null
+            fun version(n: JsonNode?, name: String): String? {
+                if (n == null || n.isNull) return null
+                require(n.isTextual && ENGINE.matches(n.asText().trim())) { "plugin.json: $name must be a PluginEngine version, like \"27.1\"" }
+                return n.asText().trim()
+            }
+            if (node.isTextual) return EngineRange(version(node, "engine")!!)
+            require(node.isObject) { "plugin.json: engine must be \"27.1\" or { \"min\": \"27.1\", \"max\": \"27.6\" }" }
+            val min = requireNotNull(version(node.get("min"), "engine.min")) { "plugin.json: engine.min is required" }
+            val max = version(node.get("max"), "engine.max")
+            if (max != null) {
+                val a = min.split('.').map { it.toInt() }
+                val b = max.split('.').map { it.toInt() }
+                val order = b.indices.firstNotNullOfOrNull { i -> b[i].compareTo(a.getOrElse(i) { 0 }).takeIf { it != 0 } } ?: 0
+                require(order >= 0) { "plugin.json: engine.max is before engine.min" }
+            }
+            return EngineRange(min, max)
         }
 
         private fun list(root: JsonNode, name: String): List<String> {

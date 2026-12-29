@@ -58,6 +58,8 @@ class ServerPlugins(
     private val data: PluginData,
     private val engine: () -> PluginEngine?,
     private val enabled: Boolean = System.getenv("THERMOBOX_PLUGINS")?.trim()?.lowercase() != "false",
+    /** What the engine installed says of itself, null when none is. */
+    private val engineInfo: () -> PluginEngineInfo? = { null },
 ) {
     private val store = PluginStore(directory)
     private val running = ConcurrentHashMap<String, PluginRuntime>()
@@ -94,6 +96,23 @@ class ServerPlugins(
         for (id in running.keys.toList()) halt(id)
     }
 
+    /** The plugins that run now. */
+    fun runningIds(): Set<String> = running.values.filter { it.failure == null }.map { it.id }.toSet()
+
+    /**
+     * The plugins in use that [engine] would not run: enabled, and accepted by the engine installed
+     * (one that is already incompatible does not hold back the version it waits for).
+     */
+    @Synchronized
+    fun blockers(engine: PluginEngineInfo): List<EngineBlocker> {
+        val now = engineInfo() ?: return emptyList()
+        return store.states().values.filter { it.enabled }.mapNotNull { s ->
+            val m = runCatching { store.readPackage(s.id) }.getOrNull()?.manifest ?: return@mapNotNull null
+            if (now.refuses(m.engine) != null) return@mapNotNull null
+            engine.refuses(m.engine)?.let { EngineBlocker(m.id, m.name, m.version, it) }
+        }.sortedBy { it.name.lowercase() }
+    }
+
     private fun needEngine() = check(engine() != null) { "PluginEngine is not installed on this server" }
 
     @Synchronized
@@ -125,6 +144,7 @@ class ServerPlugins(
         val m = pkg.manifest
         val warnings = mutableListOf<String>()
         m.minServer?.let { min -> if (!serverAtLeast(min)) warnings += "This plugin asks for ThermoBox $min or later (this server: ${BuildInfo.text})" }
+        engineInfo()?.refuses(m.engine)?.let { warnings += "Not compatible with the PluginEngine of this server (${engineInfo()?.version}): $it" }
         val removedTables = store.readPackage(m.id)?.manifest?.tables?.map { it.name }?.minus(m.tables.map { it.name }.toSet()).orEmpty()
         if (removedTables.isNotEmpty()) warnings += "Tables no longer declared (their data is kept): ${removedTables.joinToString()}"
         return PendingPlugin(
@@ -141,6 +161,9 @@ class ServerPlugins(
     fun upload(bytes: ByteArray): ServerPluginInfo {
         needEngine()
         val pkg = PluginPackage.read(bytes)
+        require(pkg.manifest.engine != null) {
+            "plugin.json: \"engine\" is required, the PluginEngine versions the plugin works with: \"engine\": \"27.1\""
+        }
         store.savePending(pkg)
         return info(pkg.manifest.id)!!
     }
@@ -156,6 +179,9 @@ class ServerPlugins(
         // What the administrator saw is what is installed: another archive sent meanwhile is not
         require(pkg.sha256 == sha256) { "The archive waiting is not the one shown (sent again meanwhile?): reload the page" }
         pkg.manifest.minServer?.let { require(serverAtLeast(it)) { "This plugin needs ThermoBox $it or later" } }
+        engineInfo()?.refuses(pkg.manifest.engine)?.let {
+            throw IllegalArgumentException("Not compatible with the PluginEngine of this server (${engineInfo()?.version}): $it")
+        }
         val before = store.state(id)
         val settings = before?.settings?.filterKeys { k -> pkg.manifest.settings.any { it.key == k } } ?: emptyMap()
         halt(id)
@@ -268,6 +294,7 @@ class ServerPlugins(
             val pkg = store.readPackage(id) ?: throw IllegalStateException("Its archive is missing")
             check(pkg.sha256 == state.sha256) { "Its archive is not the one approved (changed on the disk): approve it again" }
             check(pkg.manifest.permissions.map { it.key }.toSet() == state.permissions) { "Its permissions are not those approved: approve it again" }
+            engineInfo()?.let { e -> e.refuses(pkg.manifest.engine)?.let { throw IllegalStateException("Not compatible with PluginEngine ${e.version}: $it") } }
             val tables = if (PluginPermission.STORAGE.key in state.permissions && pkg.manifest.tables.isNotEmpty()) {
                 tablesOf(id, pkg.manifest.tables).also { it.ensure() }
             } else null
@@ -310,6 +337,18 @@ class ServerPlugins(
     companion object {
         private const val FIRST_RUN_SECONDS = 10L
 
+        /** Goes through what an engine uses of the server: one of another version must find it all. */
+        private val SELF_TEST = """
+            thermobox.log.info('self test', thermobox.plugin.id);
+            thermobox.tasks.every(60, 'tick', () => thermobox.log.info('tick'));
+            thermobox.routes.get('/sum', (r) => ({
+              sum: [1, 2, thermobox.settings.get('n')].reduce((a, b) => a + b, 0),
+              java: typeof Java,
+              room: thermobox.rooms.list()[0].name,
+              none: thermobox.climate.current(1),
+            }));
+        """.trimIndent()
+
         /**
          * Starts a small plugin in memory and calls it: whether [engine] works with this Java and
          * this server. Touches nothing else. Done before an engine is installed, and by
@@ -319,15 +358,16 @@ class ServerPlugins(
             val out = java.io.ByteArrayOutputStream()
             java.util.zip.ZipOutputStream(out).use { z ->
                 z.putNextEntry(java.util.zip.ZipEntry("plugin.json"))
-                z.write("""{"id":"ax.ibr.self-test","name":"Self test","version":"1.0.0","permissions":["routes"]}""".toByteArray())
+                z.write("""{"id":"ax.ibr.self-test","name":"Self test","version":"1.0.0","engine":"27.1","permissions":["rooms.read","climate.read","routes","tasks"],"settings":[{"key":"n","type":"integer","default":3}]}""".toByteArray())
                 z.putNextEntry(java.util.zip.ZipEntry("server.js"))
-                z.write("thermobox.routes.get('/sum', (r) => ({ sum: [1, 2, 3].reduce((a, b) => a + b, 0), java: typeof Java }));".toByteArray())
+                z.write(SELF_TEST.toByteArray())
                 z.closeEntry()
             }
             val pkg = PluginPackage.read(out.toByteArray())
-            val state = PluginState(pkg.manifest.id, true, setOf("routes"), emptyList(), emptyMap(), pkg.sha256, PluginStore.now(), null)
+            val state = PluginState(pkg.manifest.id, true, pkg.manifest.permissions.map { it.key }.toSet(), emptyList(), emptyMap(), pkg.sha256, PluginStore.now(), null)
             val none = object : PluginData {
-                override fun rooms(scope: ax.ibr.thermobox.common.access.AccessScope?) = emptyList<Map<String, Any?>>()
+                override fun rooms(scope: ax.ibr.thermobox.common.access.AccessScope?): List<Map<String, Any?>> =
+                    listOf(mapOf("id" to 1L, "name" to "Room", "kind" to "room", "parent" to null, "children" to emptyList<Long>()))
                 override fun current(id: Long, scope: ax.ibr.thermobox.common.access.AccessScope?): Map<String, Any?>? = null
                 override fun history(id: Long, from: java.time.Instant, to: java.time.Instant, scope: ax.ibr.thermobox.common.access.AccessScope?): List<Map<String, Any?>>? = null
             }
@@ -335,7 +375,7 @@ class ServerPlugins(
             try {
                 runtime.start()
                 val reply = runtime.answer("GET", "/sum", emptyMap(), null, PluginCaller(null, "self-test", null, ax.ibr.thermobox.common.access.AccessScope.ALL))
-                check(reply.status == 200 && reply.body == """{"sum":6,"java":"undefined"}""") { "Unexpected answer ${reply.status}: ${reply.body}" }
+                check(reply.status == 200 && reply.body == """{"sum":6,"java":"undefined","room":"Room","none":null}""" && runtime.runTask("tick") && runtime.tasks.size == 1) { "Unexpected answer ${reply.status}: ${reply.body}" }
                 return "${engine.description}, Java ${Runtime.version()}"
             } finally {
                 runtime.stop()
