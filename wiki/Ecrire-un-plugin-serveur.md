@@ -18,7 +18,7 @@ Limites : 5 Mo, 200 fichiers, 20 Mo une fois décompressée.
   "name": "Météo",
   "version": "1.0.0",
   "description": "La météo du site, à côté des salles.",
-  "author": "Ibrahim Bensaad",
+  "author": "IbraxTheKing",
   "license": "AGPL-3.0",
   "homepage": "https://github.com/IbraxTheKing/Thermobox-Plugins",
   "minServer": "27.1",
