@@ -25,9 +25,11 @@ COPY Persistence ./Persistence
 COPY Business ./Business
 COPY RestServer ./RestServer
 COPY Base ./Base
+# Named by the parent pom, but not built: the plugin engine is installed apart, from a client
+COPY PluginEngine/pom.xml ./PluginEngine/pom.xml
 
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -ntp -Pdeploy -DskipTests -Dthermobox.version=${THERMOBOX_VERSION} \
+    mvn -B -ntp -Pdeploy -DskipTests -pl '!PluginEngine' -Dthermobox.version=${THERMOBOX_VERSION} \
         -Dthermobox.source=${THERMOBOX_SOURCE} -Dthermobox.commit=${THERMOBOX_COMMIT} clean package
 
 # ---------------------------------------------------------------------------

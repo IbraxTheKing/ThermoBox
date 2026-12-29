@@ -4,6 +4,22 @@ Un plugin serveur ajoute une fonction à ThermoBox **sans toucher à son code** 
 
 > Page pour les administrateurs. Pour écrire un plugin : [Écrire un plugin serveur](Ecrire-un-plugin-serveur).
 
+## PluginEngine : une option du serveur
+
+Un serveur ThermoBox **n'a pas** de support des plugins au départ : le moteur qui les exécute, `PluginEngine.jar` (GraalJS, environ 40 Mo), est un paquet à part. Sans lui, rien n'occupe le disque ni la mémoire, et les clients n'affichent rien des plugins du serveur.
+
+Pour l'installer, dans le client Angular ou natif : **Serveur › Plugins › Installer PluginEngine** (administrateurs). Le serveur :
+
+1. télécharge `PluginEngine.jar` depuis la release GitHub de **sa propre version** (SHA-256 vérifié, comme les mises à jour) ;
+2. l'essaie (un petit plugin est démarré et appelé) avant de remplacer quoi que ce soit ;
+3. le charge, **sans redémarrer**, et démarre les plugins déjà approuvés.
+
+Après une mise à jour du serveur, le moteur de la nouvelle version est installé tout seul au démarrage.
+
+**Retirer PluginEngine** (même page) arrête les plugins et supprime le fichier. Les plugins, leurs réglages et leurs tables restent : ils repartent si vous le réinstallez. La mémoire est entièrement rendue au redémarrage suivant.
+
+**Serveur sans Internet** (ou compilé par vous) : déposez le `PluginEngine.jar` de la même version dans `engine/` du dossier de données (`THERMOBOX_DATA_DIR`), puis cliquez sur Installer. Ce fichier ne s'envoie pas depuis un client : c'est du code exécuté avec tous les droits du serveur, seul quelqu'un qui a accès à la machine peut le choisir.
+
 ## Ce qu'un plugin peut faire, et ce qu'il ne peut pas
 
 Un plugin ne fait **que** ce que son `plugin.json` demande et que vous avez approuvé :
@@ -57,13 +73,13 @@ Un plugin qui a la permission `client` envoie une partie aux clients : une page,
 
 | Variable | Effet |
 |---|---|
-| `THERMOBOX_PLUGINS=false` | Aucun plugin ne tourne sur ce serveur (ils restent installés) |
-| `THERMOBOX_DATA_DIR` | Les plugins sont dans `plugins/` de ce dossier (`state.json` : ce qui a été approuvé) |
+| `THERMOBOX_PLUGINS=false` | Aucun plugin sur ce serveur, et PluginEngine ne peut pas être installé depuis un client |
+| `THERMOBOX_DATA_DIR` | PluginEngine est dans `engine/`, les plugins sont dans `plugins/` de ce dossier (`state.json` : ce qui a été approuvé) |
 
-Vérifier que le moteur JavaScript fonctionne avec votre Java :
+Vérifier qu'un moteur fonctionne avec votre serveur et votre Java, sans rien installer :
 
 ```bash
-java -jar RestServer.jar --check-plugins
+java -jar RestServer.jar --check-plugins PluginEngine.jar
 ```
 
-Le moteur (GraalJS) tourne sur une JVM ordinaire, sans GraalVM : en mode interprété, largement suffisant pour des plugins. Les messages `restricted method` / `sun.misc.Unsafe` de Java 24+ disparaissent avec `--enable-native-access=ALL-UNNAMED` (déjà dans le manifeste de `RestServer.jar`) et `--sun-misc-unsafe-memory-access=allow` (déjà dans l'image Docker).
+Le moteur (GraalJS) tourne sur une JVM ordinaire, sans GraalVM : en mode interprété, largement suffisant pour des plugins.

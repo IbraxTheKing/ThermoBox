@@ -1,11 +1,18 @@
-package ax.ibr.thermobox.business.plugins
+package ax.ibr.thermobox.pluginengine
 
-import ax.ibr.thermobox.common.access.AccessScope
+import ax.ibr.thermobox.business.plugins.PluginCaller
+import ax.ibr.thermobox.business.plugins.PluginPackage
+import ax.ibr.thermobox.business.plugins.PluginPermission
+import ax.ibr.thermobox.business.plugins.PluginReply
+import ax.ibr.thermobox.business.plugins.PluginRoute
+import ax.ibr.thermobox.business.plugins.PluginRuntime
+import ax.ibr.thermobox.business.plugins.PluginServices
+import ax.ibr.thermobox.business.plugins.PluginTask
 import ax.ibr.thermobox.persistence.plugins.PluginCondition
-import ax.ibr.thermobox.persistence.plugins.PluginTables
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.graalvm.polyglot.Context
+import org.graalvm.polyglot.Engine
 import org.graalvm.polyglot.EnvironmentAccess
 import org.graalvm.polyglot.HostAccess
 import org.graalvm.polyglot.PolyglotAccess
@@ -22,18 +29,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/** A task a plugin asked for: [name] every [minutes]. */
-data class PluginTask(val name: String, val minutes: Int)
-
-/** A route a plugin answers: [method] [path] (`:name` for a part of the path). */
-data class PluginRoute(val method: String, val path: String)
-
-/** What a plugin answered to a client. */
-data class PluginReply(val status: Int, val body: String)
-
-/** The user a route answers, as the plugin sees them. */
-data class PluginCaller(val id: Long?, val username: String?, val role: String?, val scope: AccessScope)
-
 /**
  * One server plugin running: its JavaScript in a GraalJS context of its own, on a thread of its
  * own (a JavaScript context is used by one thread at a time).
@@ -44,15 +39,16 @@ data class PluginCaller(val id: Long?, val username: String?, val role: String?,
  * server checks there each call against the permissions approved. Its CPU is bounded (a number of
  * statements per call, and a time limit after which it is interrupted).
  */
-class PluginRuntime(
-    val pkg: PluginPackage,
-    private val state: () -> PluginState,
-    private val tables: PluginTables?,
-    private val data: PluginData,
-    private val http: PluginHttp,
-    val log: PluginLog,
-) {
-    val id: String get() = pkg.manifest.id
+class GraalPluginRuntime(
+    private val engine: Engine,
+    override val pkg: PluginPackage,
+    services: PluginServices,
+) : PluginRuntime {
+    private val state = services.state
+    private val tables = services.tables
+    private val data = services.data
+    private val http = services.http
+    override val log = services.log
     private val manifest get() = pkg.manifest
     private val mapper = ObjectMapper()
 
@@ -63,8 +59,8 @@ class PluginRuntime(
     private var dispatch: Value? = null
 
     /** Filled while the plugin's code starts. */
-    val tasks = mutableListOf<PluginTask>()
-    val routes = mutableListOf<PluginRoute>()
+    override val tasks = mutableListOf<PluginTask>()
+    override val routes = mutableListOf<PluginRoute>()
 
     /** The user of the route being answered (on the plugin's thread only); null in a task. */
     private var caller: PluginCaller? = null
@@ -73,13 +69,14 @@ class PluginRuntime(
     private var starting = false
 
     @Volatile
-    var failure: String? = null
+    override var failure: String? = null
         private set
 
     /** Runs the plugin's code; it declares there its tasks and routes. */
-    fun start() {
+    override fun start() {
         run(START_TIMEOUT) {
             val ctx = Context.newBuilder("js")
+                .engine(engine)
                 .allowHostAccess(HostAccess.EXPLICIT)
                 .allowHostClassLookup { false }
                 .allowHostClassLoading(false)
@@ -89,7 +86,6 @@ class PluginRuntime(
                 .allowNativeAccess(false)
                 .allowEnvironmentAccess(EnvironmentAccess.NONE)
                 .allowPolyglotAccess(PolyglotAccess.NONE)
-                .option("engine.WarnInterpreterOnly", "false")
                 .resourceLimits(ResourceLimits.newBuilder().statementLimit(STATEMENTS, null).build())
                 .build()
             context = ctx
@@ -107,7 +103,7 @@ class PluginRuntime(
     }
 
     /** Runs the task [name] the plugin declared. */
-    fun runTask(name: String): Boolean = try {
+    override fun runTask(name: String): Boolean = try {
         run(TASK_TIMEOUT) { invoke("task", name, "null") }
         true
     } catch (e: Exception) {
@@ -116,7 +112,7 @@ class PluginRuntime(
     }
 
     /** Answers the request of [user] to [method] [path]. */
-    fun answer(method: String, path: String, query: Map<String, String>, body: String?, user: PluginCaller): PluginReply = try {
+    override fun answer(method: String, path: String, query: Map<String, String>, body: String?, user: PluginCaller): PluginReply = try {
         val request = mapper.createObjectNode()
         request.put("method", method)
         request.put("path", path)
@@ -139,7 +135,7 @@ class PluginRuntime(
     }
 
     /** Lets the plugin end what it does (thermobox.onStop), then closes its context. */
-    fun stop() {
+    override fun stop() {
         try {
             if (context != null && failure == null) run(STOP_TIMEOUT) { invoke("stop", "", "null") }
         } catch (e: Exception) {
@@ -322,7 +318,7 @@ class PluginRuntime(
 
         /** The `thermobox` object of the plugins, on top of [Bridge.call]. */
         private val PRELUDE: String by lazy {
-            PluginRuntime::class.java.getResourceAsStream("/thermobox-plugin-prelude.js")!!.use { String(it.readAllBytes(), Charsets.UTF_8) }
+            GraalPluginRuntime::class.java.getResourceAsStream("/thermobox-plugin-prelude.js")!!.use { String(it.readAllBytes(), Charsets.UTF_8) }
         }
     }
 }

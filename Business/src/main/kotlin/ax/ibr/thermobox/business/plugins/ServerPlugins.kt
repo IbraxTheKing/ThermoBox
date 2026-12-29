@@ -46,6 +46,9 @@ data class PluginClientPart(val id: String, val name: String, val version: Strin
  * Nothing runs that was not approved: the archive must be the one approved (SHA-256) and the
  * permissions and sites the plugin may use are those approved, not those of its plugin.json.
  *
+ * They need an engine ([PluginEngineManager], a package of its own): without it nothing here runs
+ * and nothing can be installed; what was installed before is kept, and starts again with it.
+ *
  * `THERMOBOX_PLUGINS=false`: no plugin runs on this server (they stay installed).
  */
 class ServerPlugins(
@@ -53,32 +56,45 @@ class ServerPlugins(
     private val locks: () -> AlertDataService,
     private val tablesOf: (String, List<PluginTable>) -> PluginTables,
     private val data: PluginData,
+    private val engine: () -> PluginEngine?,
     private val enabled: Boolean = System.getenv("THERMOBOX_PLUGINS")?.trim()?.lowercase() != "false",
 ) {
     private val store = PluginStore(directory)
     private val running = ConcurrentHashMap<String, PluginRuntime>()
     private val errors = ConcurrentHashMap<String, String>()
     private val schedules = ConcurrentHashMap<String, List<ScheduledFuture<*>>>()
-    private val scheduler: ScheduledExecutorService = Executors.newScheduledThreadPool(4) { r ->
-        Thread(r, "plugin-tasks").apply { isDaemon = true }
+    // Only a server with plugins has these threads
+    private val schedulerHolder = lazy {
+        Executors.newScheduledThreadPool(2) { r -> Thread(r, "plugin-tasks").apply { isDaemon = true } }
     }
+    private val scheduler: ScheduledExecutorService get() = schedulerHolder.value
 
-    val active: Boolean get() = enabled
+    /** THERMOBOX_PLUGINS is not false: the administrator of the machine lets plugins be used. */
+    val allowed: Boolean get() = enabled
 
-    /** Starts the plugins enabled. */
+    /** Plugins can run: allowed, and the engine is there. */
+    val active: Boolean get() = enabled && engine() != null
+
+    /** Starts the plugins enabled (the engine was loaded). */
+    @Synchronized
     fun start() {
-        if (!enabled) {
-            println("Server plugins: off on this server (THERMOBOX_PLUGINS=false)")
-            return
-        }
+        if (!active) return
         for (s in store.states().values) if (s.enabled) launch(s.id)
         if (running.isNotEmpty()) println("Server plugins: ${running.keys.sorted().joinToString()}")
     }
 
     fun stop() {
-        for (id in running.keys.toList()) halt(id)
-        scheduler.shutdownNow()
+        haltAll()
+        if (schedulerHolder.isInitialized()) scheduler.shutdownNow()
     }
+
+    /** Stops every plugin, which stay installed and enabled (the engine is removed or replaced). */
+    @Synchronized
+    fun haltAll() {
+        for (id in running.keys.toList()) halt(id)
+    }
+
+    private fun needEngine() = check(engine() != null) { "PluginEngine is not installed on this server" }
 
     @Synchronized
     fun list(): List<ServerPluginInfo> {
@@ -123,6 +139,7 @@ class ServerPlugins(
     /** Checks an archive sent by an administrator and keeps it until it is approved. */
     @Synchronized
     fun upload(bytes: ByteArray): ServerPluginInfo {
+        needEngine()
         val pkg = PluginPackage.read(bytes)
         store.savePending(pkg)
         return info(pkg.manifest.id)!!
@@ -134,6 +151,7 @@ class ServerPlugins(
      */
     @Synchronized
     fun approve(id: String, sha256: String, enable: Boolean, by: String?): ServerPluginInfo {
+        needEngine()
         val pkg = store.readPending(id) ?: throw NoSuchElementException("No archive of $id waits for approval")
         // What the administrator saw is what is installed: another archive sent meanwhile is not
         require(pkg.sha256 == sha256) { "The archive waiting is not the one shown (sent again meanwhile?): reload the page" }
@@ -241,7 +259,8 @@ class ServerPlugins(
     }
 
     private fun launch(id: String) {
-        if (!enabled || running.containsKey(id)) return
+        val engine = engine()
+        if (!enabled || engine == null || running.containsKey(id)) return
         val state = store.state(id) ?: return
         val log = PluginLog(id)
         logBooks[id] = log
@@ -253,7 +272,8 @@ class ServerPlugins(
                 tablesOf(id, pkg.manifest.tables).also { it.ensure() }
             } else null
             val http = PluginHttp(id, { store.state(id)?.network ?: emptyList() })
-            val runtime = PluginRuntime(pkg, { store.state(id) ?: state.copy(permissions = emptySet(), network = emptyList()) }, tables, data, http, log)
+            val current = { store.state(id) ?: state.copy(permissions = emptySet(), network = emptyList()) }
+            val runtime = engine.create(pkg, PluginServices(current, tables, data, http, log))
             try {
                 runtime.start()
             } catch (e: Exception) {
@@ -291,10 +311,11 @@ class ServerPlugins(
         private const val FIRST_RUN_SECONDS = 10L
 
         /**
-         * Starts a small plugin in memory and calls it (`java -jar RestServer.jar --check-plugins`):
-         * whether the JavaScript engine works with this Java and this archive. Touches nothing.
+         * Starts a small plugin in memory and calls it: whether [engine] works with this Java and
+         * this server. Touches nothing else. Done before an engine is installed, and by
+         * `java -jar RestServer.jar --check-plugins`.
          */
-        fun selfTest(): String {
+        fun selfTest(engine: PluginEngine): String {
             val out = java.io.ByteArrayOutputStream()
             java.util.zip.ZipOutputStream(out).use { z ->
                 z.putNextEntry(java.util.zip.ZipEntry("plugin.json"))
@@ -310,13 +331,12 @@ class ServerPlugins(
                 override fun current(id: Long, scope: ax.ibr.thermobox.common.access.AccessScope?): Map<String, Any?>? = null
                 override fun history(id: Long, from: java.time.Instant, to: java.time.Instant, scope: ax.ibr.thermobox.common.access.AccessScope?): List<Map<String, Any?>>? = null
             }
-            val runtime = PluginRuntime(pkg, { state }, null, none, PluginHttp(pkg.manifest.id, { emptyList() }), PluginLog(pkg.manifest.id))
+            val runtime = engine.create(pkg, PluginServices({ state }, null, none, PluginHttp(pkg.manifest.id, { emptyList() }), PluginLog(pkg.manifest.id)))
             try {
                 runtime.start()
                 val reply = runtime.answer("GET", "/sum", emptyMap(), null, PluginCaller(null, "self-test", null, ax.ibr.thermobox.common.access.AccessScope.ALL))
                 check(reply.status == 200 && reply.body == """{"sum":6,"java":"undefined"}""") { "Unexpected answer ${reply.status}: ${reply.body}" }
-                val js = org.graalvm.polyglot.Engine.newBuilder().option("engine.WarnInterpreterOnly", "false").build().use { e -> e.languages["js"]?.version ?: "?" }
-                return "Server plugins: the JavaScript engine works (GraalJS $js, Java ${Runtime.version()})"
+                return "${engine.description}, Java ${Runtime.version()}"
             } finally {
                 runtime.stop()
             }

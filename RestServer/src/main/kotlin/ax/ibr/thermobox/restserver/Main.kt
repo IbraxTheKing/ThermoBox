@@ -2,6 +2,9 @@ package ax.ibr.thermobox.restserver
 
 import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.persistence.dataservices.PersistenceFactory
+import ax.ibr.thermobox.business.plugins.PluginEngineFile
+import ax.ibr.thermobox.business.plugins.PluginEngineManager
+import ax.ibr.thermobox.business.plugins.ServerPlugins
 import ax.ibr.thermobox.business.security.JwtService
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.business.users.FirstAdmin
@@ -11,12 +14,16 @@ import org.glassfish.jersey.message.GZipEncoder
 import org.glassfish.jersey.server.ResourceConfig
 import org.glassfish.jersey.server.filter.EncodingFilter
 import java.net.URI
+import java.nio.file.Path
 
 fun main(args: Array<String>) {
 
-    // `--check-plugins`: whether the server plugins' JavaScript engine works here, then exits
-    if ("--check-plugins" in args) {
-        println(ax.ibr.thermobox.business.plugins.ServerPlugins.selfTest())
+    // `--check-plugins PluginEngine.jar`: whether this engine works with this server and this Java,
+    // then exits
+    val check = args.indexOf("--check-plugins")
+    if (check >= 0) {
+        val jar = args.getOrNull(check + 1) ?: PluginEngineManager.FILE
+        println("Server plugins: the engine works (" + PluginEngineFile.load(Path.of(jar)).use { ServerPlugins.selfTest(it.engine) } + ")")
         return
     }
 
@@ -62,14 +69,16 @@ fun main(args: Array<String>) {
     val audit = BusinessFactory.getAuditLog()
     audit.start()
 
-    // Server plugins (Serveur › Plugins serveur): those enabled start, their tasks with them
-    // (THERMOBOX_PLUGINS=false: none on this server).
+    // Server plugins (Serveur › Plugins), when their engine is installed: it is loaded, then those
+    // enabled start (THERMOBOX_PLUGINS=false: none on this server).
     val plugins = BusinessFactory.getServerPlugins()
-    plugins.start()
+    val pluginEngine = BusinessFactory.getPluginEngine()
+    pluginEngine.start()
 
     // Release the database connection pool when the server stops.
     Runtime.getRuntime().addShutdownHook(Thread {
         plugins.stop()
+        pluginEngine.stop()
         alerts.stop()
         audit.stop()
         updates.stop()

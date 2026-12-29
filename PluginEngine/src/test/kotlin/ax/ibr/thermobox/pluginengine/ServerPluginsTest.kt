@@ -1,5 +1,15 @@
-package ax.ibr.thermobox.business.plugins
+package ax.ibr.thermobox.pluginengine
 
+import ax.ibr.thermobox.business.plugins.PluginCaller
+import ax.ibr.thermobox.business.plugins.PluginData
+import ax.ibr.thermobox.business.plugins.PluginEngine
+import ax.ibr.thermobox.business.plugins.PluginEngineManager
+import ax.ibr.thermobox.business.plugins.PluginHttp
+import ax.ibr.thermobox.business.plugins.PluginManifest
+import ax.ibr.thermobox.business.plugins.PluginPackage
+import ax.ibr.thermobox.business.plugins.PluginPermission
+import ax.ibr.thermobox.business.plugins.PluginTask
+import ax.ibr.thermobox.business.plugins.ServerPlugins
 import ax.ibr.thermobox.common.access.AccessScope
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -36,6 +46,8 @@ class ServerPluginsTest {
           "settings": [{ "key": "greeting", "label": "Greeting", "type": "string", "default": "Bonjour" },
                        { "key": "token", "label": "Token", "type": "string", "secret": true }] }
     """.trimIndent()
+
+    private val engine: PluginEngine = GraalPluginEngine()
 
     private val data = object : PluginData {
         override fun rooms(scope: AccessScope?) = listOf(1L, 2L, 3L).filter { scope == null || scope.canSee(it) }
@@ -99,7 +111,7 @@ class ServerPluginsTest {
             thermobox.routes.get('/climate', () => thermobox.climate.current(1));
             thermobox.routes.get('/net', () => thermobox.http.get('https://example.org/'));
         """.trimIndent()
-        val plugins = ServerPlugins(dir, { throw IllegalStateException("no lock in this test") }, { _, _ -> throw IllegalStateException("no table") }, data, enabled = true)
+        val plugins = ServerPlugins(dir, { throw IllegalStateException("no lock in this test") }, { _, _ -> throw IllegalStateException("no table") }, data, { engine }, enabled = true)
         val sent = plugins.upload(zip(mapOf("plugin.json" to manifest(), "server.js" to code)))
         assertFalse(sent.running)
         assertNotNull(sent.pending)
@@ -142,7 +154,7 @@ class ServerPluginsTest {
 
     @Test
     fun `a new version asking more is not run before it is approved`(@TempDir dir: Path) {
-        val plugins = ServerPlugins(dir, { throw IllegalStateException() }, { _, _ -> throw IllegalStateException() }, data, enabled = true)
+        val plugins = ServerPlugins(dir, { throw IllegalStateException() }, { _, _ -> throw IllegalStateException() }, data, { engine }, enabled = true)
         try {
             val v1 = plugins.upload(zip(mapOf("plugin.json" to manifest(), "server.js" to "thermobox.routes.get('/v', () => 1);")))
             plugins.approve("ax.ibr.test", v1.pending!!.sha256, true, "admin")
@@ -160,5 +172,51 @@ class ServerPluginsTest {
         } finally {
             plugins.stop()
         }
+    }
+
+    @Test
+    fun `the engine works, and its API is the one of this server`() {
+        assertEquals(PluginEngine.API, engine.api)
+        assertTrue(ServerPlugins.selfTest(engine).startsWith("GraalJS"))
+    }
+
+    @Test
+    fun `without the engine no plugin is installed nor runs, what was installed waits for it`(@TempDir dir: Path) {
+        var present: PluginEngine? = engine
+        val plugins = ServerPlugins(dir, { throw IllegalStateException() }, { _, _ -> throw IllegalStateException() }, data, { present }, enabled = true)
+        val user = PluginCaller(1, "admin", "ADMIN", AccessScope(true, emptySet(), emptySet()))
+        val archive = zip(mapOf("plugin.json" to manifest(), "server.js" to "thermobox.routes.get('/v', () => 1);"))
+        try {
+            plugins.approve("ax.ibr.test", plugins.upload(archive).pending!!.sha256, true, "admin")
+            assertTrue(plugins.active)
+
+            plugins.haltAll()
+            present = null
+            assertFalse(plugins.active)
+            assertThrows<IllegalStateException> { plugins.upload(archive) }
+            assertNull(plugins.answer("ax.ibr.test", "GET", "/v", emptyMap(), null, user))
+            assertTrue(plugins.list().single().state!!.enabled)
+
+            present = engine
+            plugins.start()
+            assertEquals("1", plugins.answer("ax.ibr.test", "GET", "/v", emptyMap(), null, user)!!.body)
+        } finally {
+            plugins.stop()
+        }
+    }
+
+    @Test
+    fun `a file that is not an engine is refused and nothing is installed`(@TempDir dir: Path) {
+        Files.write(dir.resolve(PluginEngineManager.FILE), zip(mapOf("hello.txt" to "x")))
+        val manager = PluginEngineManager(dir, { ax.ibr.thermobox.business.update.UpdateConfig() }, { true }, "dev", onReady = {}, onStop = {})
+        manager.install("admin")
+        val end = System.currentTimeMillis() + 10_000
+        while (manager.status().installing && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertFalse(manager.status().installed)
+        assertTrue(manager.status().error!!.contains("not a ThermoBox plugin engine"), manager.status().error)
+        assertNull(manager.engine)
+
+        val forbidden = PluginEngineManager(dir, { ax.ibr.thermobox.business.update.UpdateConfig() }, { false }, "dev", onReady = {}, onStop = {})
+        assertThrows<IllegalStateException> { forbidden.install("admin") }
     }
 }
