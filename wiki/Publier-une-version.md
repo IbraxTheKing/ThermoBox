@@ -8,6 +8,17 @@
 4. **Publication stable** : la version stable, avec son tag.
 5. **Maintenance** : correctifs publiés en versions correctives, reportés sur les branches stables et LTS concernées.
 
+## Publier une LTS (27.1)
+
+1. Publier la stable `27.1.0` depuis `dev`, comme chaque mois.
+2. Créer la branche `release/27.1` à partir du tag `27.1.0`.
+3. Publier `27.1.0-lts` depuis cette branche : `release.yml` y joint les fichiers.
+4. Dans `dev`, remplacer la bêta par `27.1.0-lts` dans `PluginEngine/compat.txt`. La CI vérifie alors
+   que chaque nouveau PluginEngine marche sur la 27.1 LTS. **Garder cette ligne jusqu'à fin janvier 2028.**
+
+Ensuite, un correctif part de `release/27.1` (`hotfix/` ou `security/`), sort en `27.1.1-lts`, et revient
+vers `dev` quand il s'y applique.
+
 ## Workflows
 
 | Workflow | Déclenchement | Ce qu'il publie |
