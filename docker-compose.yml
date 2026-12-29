@@ -87,8 +87,16 @@ services:
       # Announced on the local network: only heard from a container with network_mode: host
       THERMOBOX_DISCOVERY: ${THERMOBOX_DISCOVERY:-false}
       THERMOBOX_HTTP_PORT: "8080"
+      # HTTPS on 8443, beside HTTP, once turned on from a client (or THERMOBOX_HTTPS=true)
+      THERMOBOX_HTTPS: ${THERMOBOX_HTTPS:-}
+      THERMOBOX_HTTPS_PORT: "8443"
+      THERMOBOX_HTTPS_PUBLIC_PORT: ${REST_HTTPS_PORT:-8443}
+      THERMOBOX_TLS_CERT: ${TLS_CERT:-}
+      THERMOBOX_TLS_KEY: ${TLS_KEY:-}
+      THERMOBOX_TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
     ports:
       - "${REST_PORT:-8080}:8080"
+      - "${REST_HTTPS_PORT:-8443}:8443"
     volumes:
       # Updates installed from the interface, database backups, settings, logo
       - thermobox_data:/var/lib/thermobox

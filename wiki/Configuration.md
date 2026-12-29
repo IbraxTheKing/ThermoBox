@@ -21,6 +21,11 @@ mode Pro, limites de température, alertes, sources du fork…).
 | `THERMOBOX_MQTT_USER` / `THERMOBOX_MQTT_PASSWORD` | *aucun* | Identifiants du broker, s'il en demande |
 | `THERMOBOX_HTTP_HOST` / `THERMOBOX_HTTP_PORT` | `localhost` / `8080` | Écoute du serveur REST (`0.0.0.0` pour le réseau) |
 | `THERMOBOX_DISCOVERY` | `true` (`false` dans l'image Docker) | Le serveur s'annonce sur le réseau local, voir [Trouver le serveur](Trouver-le-serveur) |
+| `THERMOBOX_HTTPS` | vide | HTTPS en plus de HTTP. Vide : un administrateur l'active depuis un client. `true` ou `false` : décidé ici. Voir [HTTPS](HTTPS) |
+| `THERMOBOX_HTTPS_PORT` / `THERMOBOX_HTTPS_PUBLIC_PORT` | `8443` / le même | Port écouté, et port vu par les clients si un conteneur en publie un autre |
+| `THERMOBOX_TLS_CERT` + `THERMOBOX_TLS_KEY` | | Votre certificat et sa clé (PEM) |
+| `THERMOBOX_TLS_KEYSTORE` + `THERMOBOX_TLS_KEYSTORE_PASSWORD` | | Ou un fichier PKCS#12 (`.p12`, `.pfx`) |
+| `THERMOBOX_TLS_HOSTNAMES` | | Noms et adresses ajoutés au certificat créé par le serveur |
 | `THERMOBOX_DATA_DIR` | `~/.thermobox` | Dossier de données (ci-dessous) |
 | `THERMOBOX_UPDATE_CHANNEL` | `stable` | `stable` ou `prerelease` (nightly, bêta, RC aussi), voir [Mises à jour](Mises-a-jour) |
 | `THERMOBOX_UPDATE_CHECK` | `true` | `false` coupe la recherche quotidienne de mises à jour |

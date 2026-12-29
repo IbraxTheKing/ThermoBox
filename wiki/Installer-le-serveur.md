@@ -14,7 +14,7 @@ docker compose up -d --build                  # MySQL + serveur REST
 docker compose --profile mqtt up -d --build   # + broker MQTT pour de vrais boîtiers
 ```
 
-Le serveur répond sur `http://localhost:8080` (API : `/api/v2`). Les images publiées
+Le serveur répond sur `http://localhost:8080` (et en [HTTPS](HTTPS) si vous l'activez) (API : `/api/v2`). Les images publiées
 (`ghcr.io/ibraxtheking/thermobox:<version>`, amd64 et arm64), la mémoire des conteneurs et le détail
 des fichiers sont dans [DOCKER.md](https://github.com/IbraxTheKing/ThermoBox/blob/dev/DOCKER.md).
 

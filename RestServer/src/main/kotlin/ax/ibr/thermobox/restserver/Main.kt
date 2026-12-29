@@ -9,6 +9,7 @@ import ax.ibr.thermobox.business.security.JwtService
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.business.users.FirstAdmin
 import ax.ibr.thermobox.restserver.discovery.NetworkAnnouncer
+import ax.ibr.thermobox.restserver.tls.HttpsEndpoint
 import ax.ibr.thermobox.restserver.update.RestComponent
 import org.glassfish.jersey.jetty.JettyHttpContainerFactory
 import org.glassfish.jersey.message.GZipEncoder
@@ -30,6 +31,8 @@ fun main(args: Array<String>) {
 
     // Load the JWT config now so a bad THERMOBOX_JWT_SECRET fails at startup, not on the first request.
     val tokenTtl = JwtService.tokenTtl
+    // The same for the THERMOBOX_HTTPS and THERMOBOX_TLS variables
+    val https = HttpsEndpoint.instance
 
     val config = ResourceConfig().packages(
         "ax.ibr.thermobox.restserver.resources",
@@ -50,6 +53,9 @@ fun main(args: Array<String>) {
         baseUri,
         config
     )
+
+    // In HTTPS too, on a port of its own, when an administrator (or THERMOBOX_HTTPS) turned it on
+    https.attach(server)
 
     // An empty database: its first ADMIN account, with a provisional password (never printed)
     FirstAdmin.ensure()?.let(::println)
