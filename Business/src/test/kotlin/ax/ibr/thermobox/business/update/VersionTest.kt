@@ -32,7 +32,21 @@ class VersionTest {
             "26.10.1-nightly-1", "26.10.1", "26.11.0-beta.1", "26.11.0", "27.1.0").map { v(it) }
         assertEquals(order, order.shuffled().sorted())
         assertEquals(v("26.01.0"), v("26.1.0"))
-        assertEquals("26.01", v("26.1.0").series)
+        assertEquals("26.1", v("26.01.0").series)
+    }
+
+    @Test
+    fun `series 27_1, with or without a patch`() {
+        assertEquals("27.1", v("27.1.0").series)
+        assertEquals(v("27.1.0"), v("27.01.0"))
+        assertEquals(v("27.1.0"), v("27.1"))
+        assertEquals(v("27.1.0-alpha.1"), v("27.1-alpha.1"))
+        assertEquals("27.1-alpha.1", v("27.1-alpha.1").tag)
+        val order = listOf("26.12.3", "27.1-nightly.1", "27.1.0-alpha.1", "27.1.0-beta.1", "27.1", "27.1.1", "27.2.0", "27.10.0", "27.12.1", "28.1.0").map { v(it) }
+        assertEquals(order, order.shuffled().sorted())
+        assertEquals(UpdateType.PATCH, v("27.1.1").typeFrom(v("27.01.0")))
+        assertNull(Version.parse("27"))
+        assertNull(Version.parse("27.13"))
     }
 
     @Test
@@ -44,5 +58,20 @@ class VersionTest {
         assertEquals(UpdateType.FEATURE, v("26.10.2").typeFrom(null))
         assertTrue(v("26.11.0-rc.1").isPrerelease)
         assertFalse(v("26.11.0").isPrerelease)
+    }
+
+    @Test
+    fun `long-term support versions`() {
+        val lts = v("26.10.8-lts")
+        assertTrue(lts.isLts)
+        assertFalse(lts.isPrerelease)
+        assertEquals("lts", lts.channel)
+        assertEquals("26.10", lts.series)
+        assertFalse(v("26.10.8").isLts)
+        // Among the stable versions, by number; the LTS after a plain one of the same number
+        val order = listOf("26.10.7-rc.1", "26.10.7-lts", "26.10.8", "26.10.8-lts", "26.10.9", "26.11.0-beta.1", "26.11.0", "27.04.0-lts").map { v(it) }
+        assertEquals(order, order.shuffled().sorted())
+        assertEquals(UpdateType.PATCH, v("26.10.9-lts").typeFrom(lts))
+        assertEquals(UpdateType.FEATURE, v("27.04.0-lts").typeFrom(lts))
     }
 }

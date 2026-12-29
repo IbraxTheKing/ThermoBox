@@ -208,6 +208,12 @@ class UpdateServiceImpl(
         val v = candidate.version
         val checks = ArrayList<Check>()
 
+        if (v.isLts) {
+            checks += Check(CheckLevel.INFO, "Long-term support version: ${v.series}",
+                "$v gets bug and security fixes only, for longer. Once it is installed, this server is only " +
+                    "offered newer LTS versions.")
+        }
+
         if (candidate.older) {
             checks += Check(CheckLevel.WARNING, "Rollback to an older version: $installed → $v",
                 "$installed may have changed the database: $v may not understand it. If it does not start " +
@@ -264,8 +270,17 @@ class UpdateServiceImpl(
             else -> checks += Check(CheckLevel.OK, "Files: ${files.joinToString { it.name }} (${mb(size)})",
                 "Their SHA-256 digest, published by GitHub, is checked on download.")
         }
-        checks += Check(CheckLevel.INFO, "Server Java: $serverJava",
-            "The Java version the files need is checked after the download: the installation stops if it is newer.")
+        val java = requiredJava(v)
+        if (java != null && serverJava < java) {
+            checks += Check(CheckLevel.BLOCKING, "$v needs Java $java, this server runs Java $serverJava",
+                "In Docker, Java comes with the image: back up the database, set " +
+                    "THERMOBOX_IMAGE=ghcr.io/ibraxtheking/thermobox:${v.tag} in .env, then docker compose pull rest and " +
+                    "docker compose up -d. Without Docker: install Java $java on this machine, restart the server, " +
+                    "then install $v from here.")
+        } else {
+            checks += Check(CheckLevel.INFO, "Server Java: $serverJava",
+                "The Java version the files need is checked after the download: the installation stops if it is newer.")
+        }
 
         val free = runCatching { directory.prepare(); Files.getFileStore(directory.versions).usableSpace }.getOrNull()
         if (free != null && free < 3 * size + DISK_MARGIN) {
@@ -542,6 +557,13 @@ class UpdateServiceImpl(
         private const val MAX_OLDER = 20
         private val RESTART_TIMEOUT: Duration = Duration.ofMinutes(10)
         private val TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault())
+
+        /**
+         * Java the versions after 26.12 need, known before their download: 25 since 27.1. null for the
+         * others. Whatever it says, the files are checked after the download too.
+         */
+        private fun requiredJava(version: Version): Int? =
+            if (version.year > 27 || version.year == 27 && version.month >= 1) 25 else null
 
         fun mb(bytes: Long): String = String.format(Locale.ROOT, "%.1f MB", bytes / 1024.0 / 1024.0)
     }

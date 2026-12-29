@@ -3,7 +3,10 @@
 # REST server image (Jersey + Jetty) -> deploy/RestServer.jar + deploy/base.jar
 # Build context: root of the repository (see docker-compose.yml)
 
+# Built with Java 23, the version of the 26.12 series; run on Java 25, which 27.1 needs: a server on
+# this image can then be updated to 27.1 from a client.
 ARG JAVA_VERSION=23
+ARG JAVA_RUNTIME_VERSION=25
 
 # ---------------------------------------------------------------------------
 # Build stage.
@@ -29,7 +32,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ---------------------------------------------------------------------------
 # Runtime image
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:${JAVA_VERSION}-jre
+FROM eclipse-temurin:${JAVA_RUNTIME_VERSION}-jre
 ARG THERMOBOX_VERSION=dev
 
 RUN groupadd --system --gid 10001 thermobox \
@@ -49,10 +52,13 @@ RUN mkdir -p /var/lib/thermobox && chown thermobox:thermobox /var/lib/thermobox
 
 USER thermobox
 
+# THERMOBOX_DISCOVERY: read by 27.1 only, once installed here (its announcement on the network would
+# not leave the container).
 # No THERMOBOX_DB_* nor THERMOBOX_JWT_SECRET in the image: they are given at startup
 # (docker-compose.yml / .env). An empty THERMOBOX_JWT_SECRET would crash the server
 # (JwtService needs at least 32 bytes when it is set).
 ENV THERMOBOX_HTTP_HOST=0.0.0.0 \
+    THERMOBOX_DISCOVERY=false \
     THERMOBOX_HTTP_PORT=8080 \
     THERMOBOX_DATA_DIR=/var/lib/thermobox \
     THERMOBOX_IMAGE_VERSION=${THERMOBOX_VERSION} \

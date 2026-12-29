@@ -31,15 +31,16 @@ docker-compose.yml               orchestration (profil mqtt)
 .env.example                     modèle de configuration
 .dockerignore
 scripts/init-env.sh              génère .env
-docker/rest/Dockerfile           REST : build Maven, puis RestServer.jar + base.jar sur Temurin 23
+docker/rest/Dockerfile           REST : build Maven, puis RestServer.jar + base.jar sur Temurin 25
 docker/rest/entrypoint.sh        lance le serveur et le relance après une mise à jour (code 75)
 docker/mosquitto/mosquitto.conf  broker MQTT
 ```
 
 ## Points à connaître
 
-- **Java 23.** Le bytecode du projet est en Java 23 : l'image d'exécution est basée sur Temurin 23.
-  `ARG JAVA_VERSION` permet de changer la version.
+- **Java.** Le projet est compilé en Java 23 (`ARG JAVA_VERSION`) et l'image tourne sur Temurin 25
+  (`ARG JAVA_RUNTIME_VERSION`) depuis la 26.12.1 : la 27.1 demande Java 25. Avec cette image, la 27.1
+  LTS s'installe depuis le client (**Serveur → Mises à jour**).
 - **Pas de datasource.** `PersistenceFactory` ouvre ses connexions avec `THERMOBOX_DB_URL/USER/PASSWORD`,
   en JDBC direct par défaut (`THERMOBOX_DB_ACCESS=jpa` pour revenir à EclipseLink, voir
   [Persistence](Persistence/README.md#jpa-ou-jdbc-thermobox_db_access)).

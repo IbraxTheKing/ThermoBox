@@ -311,6 +311,8 @@ ThermoBox cherche chaque jour une nouvelle version sur GitHub (et à la demande,
 | Fonctionnelle | 26.11.0 | Nouvelle série : peut modifier la base. Avertissement à accepter, sauvegarde de la base faite d'office, retour arrière non garanti. |
 
 Les prépublications (nightly, beta, rc) ne sont proposées qu'avec `THERMOBOX_UPDATE_CHANNEL=prerelease`.
+Une version LTS (`27.1.0-lts`) est une version stable, proposée comme les autres (depuis la 26.12.1). La
+27.1 demande Java 25 : sans lui, le serveur l'indique avant tout téléchargement.
 Les nightly sont construites chaque nuit depuis la branche `dev/` (`dev/AA.MM` de préférence) et portent
 le numéro de la prochaine version fonctionnelle : après 26.10.x, `26.11.0-nightly.N`. Les correctifs
 n'ont pas de nightly, ils sont publiés directement en version stable.

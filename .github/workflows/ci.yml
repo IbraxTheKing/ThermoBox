@@ -1,0 +1,76 @@
+name: CI
+
+# The corrections of the 26.12 series: build and tests with JDK 23, against a MySQL 8 and an MQTT
+# broker, then the update of a real server to the 27.1 LTS published on GitHub.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: thermobox
+          MYSQL_USER: thermobox
+          MYSQL_PASSWORD: thermobox
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      THERMOBOX_DB_URL: jdbc:mysql://127.0.0.1:3306/thermobox
+      THERMOBOX_DB_USER: thermobox
+      THERMOBOX_DB_PASSWORD: thermobox
+      THERMOBOX_JWT_SECRET: ci-only-secret-of-at-least-thirty-two-bytes
+      VERSION: 26.12.1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Both: 25 to run 27.1, 23 (the last one, the default) to build this series
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            23
+          cache: maven
+
+      - name: MQTT broker
+        run: |
+          docker run -d --name mosquitto -p 1883:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
+          for i in $(seq 1 30); do nc -z 127.0.0.1 1883 && break; sleep 1; done
+
+      - name: Build
+        run: |
+          java -version 2>&1 | grep -q '"23' || { echo "::error::JDK 23 expected"; java -version; exit 1; }
+          mvn -B -ntp -Pdeploy -DskipTests -Dthermobox.version="$VERSION" package
+
+      - name: Tests of the updates
+        run: mvn -B -ntp -pl Business -am -Dtest='VersionTest,UpdatesTest,ReleaseNotesAndArtifactsTest' -Dsurefire.failIfNoSpecifiedTests=false test
+
+      - name: Java 23, the 27.1 LTS is offered but refused
+        run: bash scripts/check-update-27.1.sh refused
+
+      - name: Java 25, the 27.1 LTS is installed
+        run: |
+          export PATH="$JAVA_HOME_25_X64/bin:$PATH"
+          java -version 2>&1 | grep -q '"25'
+          bash scripts/check-update-27.1.sh installed
+
+      - name: Docker image, the 27.1 LTS is installed
+        run: |
+          docker build -q -f docker/rest/Dockerfile --build-arg THERMOBOX_VERSION="$VERSION" -t thermobox:check .
+          bash scripts/check-update-27.1.sh docker thermobox:check
