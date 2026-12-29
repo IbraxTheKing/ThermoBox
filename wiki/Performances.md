@@ -15,7 +15,7 @@ Par défaut, `rest` a 1 Go (Java : 768 Mo au plus) et `mysql` 1,5 Go, dont 512 M
 données (`innodb_buffer_pool_size`). Tout se change dans `.env` : `REST_MEMORY`, `REST_JAVA_OPTS`,
 `MYSQL_MEMORY`, `MYSQL_BUFFER_POOL`, `MYSQL_PERFORMANCE_SCHEMA`, `THERMOBOX_DB_POOL_SIZE`.
 
-- Un petit site (quelques dizaines de boîtiers) tourne avec la moitié.
+- Un petit site (quelques dizaines de boîtiers) tourne avec environ 250 Mo en tout : [Petites machines](Petites-machines).
 - Un gros historique : donnez plutôt plus de cache à MySQL (`MYSQL_BUFFER_POOL=1G`, avec `MYSQL_MEMORY`
   au-dessus).
 

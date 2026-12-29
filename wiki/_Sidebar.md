@@ -12,6 +12,7 @@
 - [Sauvegardes et restauration](Sauvegardes-et-restauration)
 - [Sources et licence](Sources-et-licence)
 - [Performances](Performances)
+- [Petites machines](Petites-machines)
 - [Dépannage](Depannage)
 
 **Développer**

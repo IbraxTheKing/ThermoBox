@@ -80,6 +80,11 @@ jobs:
       - name: Install the engine on a running server
         run: bash scripts/check-plugin-engine.sh
 
+      # In containers of the size of compose.small.yml, half a core each, under load; the table
+      # is in the summary of the run
+      - name: On a small machine
+        run: bash scripts/check-small-server.sh
+
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@v4

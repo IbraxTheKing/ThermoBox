@@ -46,6 +46,8 @@ WORKDIR /app
 
 # RestServer.jar references base.jar through Class-Path: both must stay side by side.
 COPY --from=build --chown=thermobox:thermobox /workspace/deploy/RestServer.jar /workspace/deploy/base.jar ./
+# JAVA_OPTS=@/app/small.jvmopts: a small machine (compose.small.yml)
+COPY docker/rest/small.jvmopts ./
 COPY --chmod=755 docker/rest/entrypoint.sh /usr/local/bin/thermobox-entrypoint.sh
 # A Windows checkout may have turned the script into CRLF: "/bin/sh^M: bad interpreter"
 RUN sed -i 's/\r$//' /usr/local/bin/thermobox-entrypoint.sh
