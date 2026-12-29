@@ -83,7 +83,8 @@ ENV THERMOBOX_HTTP_HOST=0.0.0.0 \
 # machine's memory and keeps it. G1PeriodicGCInterval gives unused memory back when idle.
 # ExitOnOutOfMemoryError: a server short of memory stops (and is restarted) rather than limping on.
 
-EXPOSE 8080
+# HTTP, and HTTPS once it is turned on
+EXPOSE 8080 8443
 
 # Runs /app/RestServer.jar, or the version installed from the interface (updates/current),
 # and restarts the server when it stops for an update.

@@ -13,7 +13,7 @@ et `THERMOBOX_JWT_SECRET` (32 caractères minimum). Ajoutez aussi `.env` au `.gi
 
 | Service | Profil | URL / port |
 |---|---|---|
-| REST | toujours | http://localhost:8080 |
+| REST | toujours | http://localhost:8080 (et https://localhost:8443 une fois HTTPS activé, voir le wiki) |
 | MySQL | toujours | 127.0.0.1:3306 (machine locale uniquement) |
 | Mosquitto (MQTT) | `mqtt` | localhost:1883 |
 

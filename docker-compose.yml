@@ -85,8 +85,16 @@ services:
       JAVA_OPTS: ${REST_JAVA_OPTS:--Xms64m -Xmx768m -XX:G1PeriodicGCInterval=60000 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true}
       THERMOBOX_HTTP_HOST: 0.0.0.0
       THERMOBOX_HTTP_PORT: "8080"
+      # HTTPS on 8443, beside HTTP, once turned on from a client (or THERMOBOX_HTTPS=true)
+      THERMOBOX_HTTPS: ${THERMOBOX_HTTPS:-}
+      THERMOBOX_HTTPS_PORT: "8443"
+      THERMOBOX_HTTPS_PUBLIC_PORT: ${REST_HTTPS_PORT:-8443}
+      THERMOBOX_TLS_CERT: ${TLS_CERT:-}
+      THERMOBOX_TLS_KEY: ${TLS_KEY:-}
+      THERMOBOX_TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
     ports:
       - "${REST_PORT:-8080}:8080"
+      - "${REST_HTTPS_PORT:-8443}:8443"
     volumes:
       # Updates installed from the interface, database backups, settings, logo
       - thermobox_data:/var/lib/thermobox
