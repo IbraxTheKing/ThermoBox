@@ -11,6 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OTHERS=${SERVER_JAR:-}${ENGINE_JAR:-}
+RELEASED=${SERVER_JAR:-}
 SERVER_JAR=${SERVER_JAR:-deploy/RestServer.jar}
 ENGINE_JAR=${ENGINE_JAR:-deploy/PluginEngine.jar}
 
@@ -42,6 +43,8 @@ expect() { [ "$1" = "$2" ] || fail "$3: HTTP $2 instead of $1: $(cat "$DATA/out"
 login() { TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' -d "{\"username\":\"admin\",\"password\":\"$1\"}" "$API/auth/login" | jq -r .token); [ "$TOKEN" != null ] || fail "login"; }
 
 start
+# Up to 27.1.0-beta.1, a server answers a moment before its first account exists. This one must not
+[ -z "$RELEASED" ] || for _ in 1 2 3; do (login "$THERMOBOX_ADMIN_PASSWORD") >/dev/null && break; sleep 1; done
 login "$THERMOBOX_ADMIN_PASSWORD"
 expect 2 "$(call POST /auth/password -H 'Content-Type: application/json' -d "{\"currentPassword\":\"$THERMOBOX_ADMIN_PASSWORD\",\"newPassword\":\"Checked-by-the-CI-42\"}" | cut -c1)" "password"
 login 'Checked-by-the-CI-42'
