@@ -102,6 +102,8 @@ for _ in $(seq 1 30); do features | grep -qw server-plugins && [ "$(call GET /pl
 [ "$(cat "$DATA/out")" = 2 ] || fail "the plugin answered $(cat "$DATA/out")"
 
 echo "== removed"
+# A released server may be fetching the engine of its own version, after the restart
+installed
 expect 200 "$(call DELETE /plugin-engine)" "remove"
 features | grep -qw server-plugins && fail "server-plugins is still announced"
 expect 404 "$(call GET /plugin-api/ax.ibr.check/count)" "the plugin without the engine"
