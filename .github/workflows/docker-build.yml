@@ -1,0 +1,42 @@
+name: Docker build
+
+# docker compose up --build must work on any Docker: with BuildKit, and with the old builder that
+# Docker falls back on when the buildx plugin is missing (Docker Desktop has it, some Linux
+# packages and IDEs do not).
+
+on:
+  pull_request:
+    paths: ['docker/**', 'docker-compose.yml', '.dockerignore', '**/pom.xml', '.github/workflows/docker-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: BuildKit, buildkit: '1' }
+          - { name: Old builder, buildkit: '0' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          DOCKER_BUILDKIT: ${{ matrix.buildkit }}
+        run: docker build -f docker/rest/Dockerfile -t thermobox/rest:local .
+      - name: A change in the code keeps the libraries
+        env:
+          DOCKER_BUILDKIT: ${{ matrix.buildkit }}
+        run: |
+          echo "// changed" >> "$(find RestServer/src/main -name '*.kt' | head -1)"
+          time docker build -f docker/rest/Dockerfile -t thermobox/rest:local .
+      - name: Starts
+        run: |
+          MYSQL_ROOT_PASSWORD=root MYSQL_PASSWORD=thermobox \
+          THERMOBOX_JWT_SECRET=0123456789012345678901234567890123456789 docker compose up -d --no-build --wait mysql rest \
+            || { MYSQL_ROOT_PASSWORD=x MYSQL_PASSWORD=x THERMOBOX_JWT_SECRET=x docker compose logs rest; exit 1; }
+          curl -fsS http://localhost:8080/api/v2/server
