@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM maven:3.9-eclipse-temurin-23 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /workspace
 
 COPY . /workspace
@@ -8,7 +8,7 @@ COPY . /workspace
 # Build the deployment artifacts of the project (RestServer.jar + base.jar)
 RUN mvn -B -Pdeploy -DskipTests clean package
 
-FROM eclipse-temurin:23-jre-jammy
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 
 # Copy of the production artifacts
@@ -20,7 +20,8 @@ RUN useradd --system --create-home --home-dir /home/thermobox thermobox \
 
 USER thermobox
 
-EXPOSE 8080
+# HTTP, and HTTPS once it is turned on
+EXPOSE 8080 8443
 
 ENV THERMOBOX_DB_URL='jdbc:mysql://mysql:3306/thermobox' \
     THERMOBOX_DB_USER='thermobox' \

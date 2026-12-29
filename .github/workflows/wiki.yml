@@ -1,0 +1,47 @@
+name: Wiki
+
+# The wiki is written in wiki/ (reviewed in pull requests, like the code) and published to the Wiki
+# tab of GitHub when it changes on dev. Its first page must have been created once by hand
+# (Wiki tab → Create the first page): GitHub only makes the wiki repository then.
+
+on:
+  push:
+    branches: [dev]
+    paths: ['wiki/**', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pushing to <repository>.wiki.git
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish wiki/ to the wiki
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.wiki.git"
+          if ! git clone --depth 1 "$url" /tmp/wiki; then
+            echo "::error::No wiki repository yet: create the first page once (Wiki tab → Create the first page), then run this workflow again."
+            exit 1
+          fi
+          # The wiki is wiki/, exactly: pages removed from wiki/ go from the wiki too
+          rsync -a --delete --exclude .git wiki/ /tmp/wiki/
+          cd /tmp/wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The wiki is up to date."
+            exit 0
+          fi
+          git commit -m "Wiki: ${{ github.sha }} (${{ github.event.head_commit.message && 'dev' || 'manual' }})" \
+            -m "From ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}/wiki"
+          git push origin HEAD

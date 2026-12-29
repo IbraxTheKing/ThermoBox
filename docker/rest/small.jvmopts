@@ -1,0 +1,20 @@
+# Java options of a small machine (Raspberry Pi, NAS, the smallest cloud servers): 1 core, 512 MB
+# to 1 GB with MySQL. Used as java @small.jvmopts -jar RestServer.jar, or by compose.small.yml.
+# Checked under load at each change by scripts/check-small-server.sh.
+
+# A single thread for the garbage collector, and no memory of its own (G1: tens of MB)
+-XX:+UseSerialGC
+-Xms16m
+-Xmx96m
+# Gives back what a peak took
+-XX:MinHeapFreeRatio=10
+-XX:MaxHeapFreeRatio=30
+# Smaller objects (Java 25)
+-XX:+UseCompactObjectHeaders
+# The quick compiler only: far less work and memory at the start, a little slower at full load
+-XX:TieredStopAtLevel=1
+-XX:ReservedCodeCacheSize=32m
+-Xss512k
+-XX:+ExitOnOutOfMemoryError
+-Djava.awt.headless=true
+--sun-misc-unsafe-memory-access=allow

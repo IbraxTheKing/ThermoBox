@@ -1,0 +1,38 @@
+# A small machine (Raspberry Pi, NAS, 1 GB cloud server): the same services with far less memory.
+#
+#   docker compose -f docker-compose.yml -f compose.small.yml up -d
+#
+# or once and for all in .env: COMPOSE_FILE=docker-compose.yml:compose.small.yml
+# For a home or a site of a few dozen devices. Measured: wiki/Petites-machines.md.
+
+services:
+
+  mysql:
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_unicode_ci"
+      - "--innodb-buffer-pool-size=${MYSQL_SMALL_BUFFER_POOL:-32M}"
+      - "--innodb-log-buffer-size=4M"
+      - "--innodb-redo-log-capacity=32M"
+      - "--performance-schema=OFF"
+      - "--max-connections=20"
+      - "--table-open-cache=200"
+      - "--table-definition-cache=400"
+      - "--thread-cache-size=2"
+      # No replica nor point-in-time recovery here: half the writes, which spares SD cards
+      - "--skip-log-bin"
+      - "--mysqlx=OFF"
+    mem_limit: ${MYSQL_SMALL_MEMORY:-320m}
+    environment:
+      # glibc: one memory arena per core and per thread otherwise
+      MALLOC_ARENA_MAX: "2"
+
+  rest:
+    mem_limit: ${REST_SMALL_MEMORY:-256m}
+    # Time to write the class archive below when it stops
+    stop_grace_period: 60s
+    environment:
+      THERMOBOX_DB_POOL_SIZE: "5"
+      MALLOC_ARENA_MAX: "2"
+      # server.jsa: the classes already read, written at the first stop; the next starts are quicker
+      JAVA_OPTS: "@/app/small.jvmopts -XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=/var/lib/thermobox/server.jsa"

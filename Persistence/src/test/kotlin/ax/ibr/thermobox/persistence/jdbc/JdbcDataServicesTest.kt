@@ -100,7 +100,8 @@ class JdbcDataServicesTest {
         // _ is a character, not « any »
         assertEquals(listOf("Tout_le site"), log.find(AuditQuery(text = "t_le")).map { it.targetName })
         assertEquals(2L, log.count(AuditQuery(from = at, to = at.plusDays(2))))
-        assertEquals(listOf("rule.create"), log.find(AuditQuery(offset = 1, limit = 1)).map { it.action })
+        // Newest written first (by id, as the indexes): style.set, written last, then rule.update
+        assertEquals(listOf("rule.update"), log.find(AuditQuery(offset = 1, limit = 1)).map { it.action })
         assertEquals("{\"changes\":{\"value\":22}}", log.find(AuditQuery(targetType = "element", targetId = 12)).single().details)
         assertEquals(listOf(1L to "admin", 2L to "gestion2"), log.users())
         assertEquals(1, log.purge(at.minusDays(30)))

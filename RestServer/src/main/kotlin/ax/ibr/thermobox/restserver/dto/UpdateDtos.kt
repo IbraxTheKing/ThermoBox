@@ -27,6 +27,10 @@ data class UpdateStatusDto(
     val available: List<AvailableVersionDto>,
     /** Prerelease channel only: older versions that can be installed again. */
     val olderVersions: List<AvailableVersionDto>,
+    /** The installed version is a long-term support one: only newer LTS versions are offered (in [available]). */
+    val installedLts: Boolean,
+    /** Not on an LTS: the long-term support versions, apart from the others; each can be installed. */
+    val ltsVersions: List<AvailableVersionDto>,
     /** Whether this server can install by itself, and how; ADMIN only. */
     val automaticInstall: Boolean?,
     val installMode: String?,
@@ -53,6 +57,8 @@ data class UpdateStatusDto(
             latestFeature = e.latestFeature?.let { AvailableVersionDto.from(it) },
             available = e.available.map { AvailableVersionDto.from(it) },
             olderVersions = e.olderVersions.map { AvailableVersionDto.from(it) },
+            installedLts = e.installed?.isLts == true,
+            ltsVersions = e.ltsVersions.map { AvailableVersionDto.from(it) },
             automaticInstall = e.mode.automatic.takeIf { admin },
             installMode = e.mode.detail.takeIf { admin },
             installation = e.installation?.takeIf { admin }?.let { InstallationDto.from(it) },
@@ -70,7 +76,9 @@ data class AvailableVersionDto(
     /** Corrective: bug and security fixes only, the database is untouched; installing is recommended. */
     val recommended: Boolean,
     val prerelease: Boolean,
-    /** stable, nightly, beta, rc… */
+    /** Long-term support version (`-lts`). */
+    val lts: Boolean,
+    /** stable, lts, nightly, beta, rc… */
     val channel: String,
     /** Older than the installed version: installing it is a rollback. */
     val older: Boolean,
@@ -89,7 +97,7 @@ data class AvailableVersionDto(
         fun from(v: AvailableVersion) = AvailableVersionDto(
             version = v.version.tag, type = v.type.name, typeLabel = v.type.label,
             recommended = v.type == UpdateType.PATCH && !v.incompatible && !v.older, prerelease = v.version.isPrerelease,
-            channel = v.version.channel, older = v.older,
+            lts = v.lts, channel = v.version.channel, older = v.older,
             title = v.title, publishedAt = v.publishedAt?.toString(), url = v.page, notes = v.notes,
             migration = v.migration, incompatible = v.incompatible, blockedBy = v.blockedBy?.tag,
         )

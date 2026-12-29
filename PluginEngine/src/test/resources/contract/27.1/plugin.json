@@ -1,0 +1,10 @@
+{
+  "id": "ax.ibr.contract", "name": "Contract 27.1", "version": "1.0.0", "engine": "27.1", "main": "server.js",
+  "permissions": ["rooms.read", "climate.read", "tasks", "routes"],
+  "settings": [
+    { "key": "text", "label": "Text", "type": "string", "default": "hello" },
+    { "key": "count", "label": "Count", "type": "integer", "default": 3 },
+    { "key": "ratio", "label": "Ratio", "type": "number", "default": 0.5 },
+    { "key": "on", "label": "On", "type": "boolean", "default": true }
+  ]
+}

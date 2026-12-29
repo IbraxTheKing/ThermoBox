@@ -41,7 +41,10 @@ data class AvailableVersion(
      * there is no going back ("Rétrocompatibilité : non"); null if none does.
      */
     val blockedBy: Version? = null,
-)
+) {
+    /** A long-term support version (`-lts`). */
+    val lts: Boolean get() = version.isLts
+}
 
 enum class CheckLevel { OK, INFO, WARNING, BLOCKING }
 
@@ -113,6 +116,12 @@ data class UpdateStatus(
     val available: List<AvailableVersion>,
     /** Prerelease channel: older versions, which can be installed again (rollback). */
     val olderVersions: List<AvailableVersion>,
+    /**
+     * Not on an LTS: the long-term support versions, apart from the others, newest first; each
+     * can be installed (an older one is a rollback). On an LTS: empty, [available] holds the
+     * newer LTS, the only versions it can go to.
+     */
+    val ltsVersions: List<AvailableVersion> = emptyList(),
     val mode: InstallMode,
     val installation: Installation?,
     /** Version put in place by the other component, that this one could not apply yet. */

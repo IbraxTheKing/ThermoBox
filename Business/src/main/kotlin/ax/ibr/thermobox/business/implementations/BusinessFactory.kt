@@ -139,4 +139,36 @@ object BusinessFactory {
 
     /** Every change made through the API; its daily purge is started by the program (Main). */
     fun getAuditLog(): AuditLog = auditLogInstance
+
+    // --- Server plugins (Serveur › Plugins serveur)
+
+    private val serverPluginsInstance: ax.ibr.thermobox.business.plugins.ServerPlugins by lazy {
+        ax.ibr.thermobox.business.plugins.ServerPlugins(
+            directory = alertConfigInstance.dataDirectory.resolve("plugins"),
+            locks = { PersistenceFactory.getAlertDataService() },
+            tablesOf = { id, tables -> PersistenceFactory.getPluginTables(id, tables) },
+            data = ax.ibr.thermobox.business.plugins.BusinessPluginData(),
+            engine = { pluginEngineInstance.engine },
+            engineInfo = { pluginEngineInstance.info },
+        )
+    }
+
+    // What runs them, a package of its own (PluginEngine.jar), in engine/ of the data folder
+    private val pluginEngineInstance: ax.ibr.thermobox.business.plugins.PluginEngineManager by lazy {
+        ax.ibr.thermobox.business.plugins.PluginEngineManager(
+            directory = alertConfigInstance.dataDirectory.resolve("engine"),
+            config = { ax.ibr.thermobox.business.update.UpdateConfig.fromEnvironment() },
+            allowed = { serverPluginsInstance.allowed },
+            onReady = { serverPluginsInstance.start() },
+            onStop = { serverPluginsInstance.haltAll() },
+            blockers = { serverPluginsInstance.blockers(it) },
+            running = { serverPluginsInstance.runningIds() },
+        )
+    }
+
+    /** The server plugins; they start with their engine. */
+    fun getServerPlugins(): ax.ibr.thermobox.business.plugins.ServerPlugins = serverPluginsInstance
+
+    /** The engine of the server plugins, installed or not; started by the program (Main). */
+    fun getPluginEngine(): ax.ibr.thermobox.business.plugins.PluginEngineManager = pluginEngineInstance
 }

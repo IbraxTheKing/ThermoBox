@@ -1,21 +1,40 @@
-# syntax=docker/dockerfile:1.7
-#
 # REST server image (Jersey + Jetty) -> deploy/RestServer.jar + deploy/base.jar
 # Build context: root of the repository (see docker-compose.yml)
+#
+# Builds with and without BuildKit: a Docker without the buildx plugin falls back on the old
+# builder ("Sending build context to Docker daemon"), which knows neither RUN --mount nor
+# COPY --chmod, and leaves BUILDPLATFORM empty. Checked by .github/workflows/docker-build.yml.
 
-ARG JAVA_VERSION=23
+ARG JAVA_VERSION=25
 
 # ---------------------------------------------------------------------------
 # Build stage.
 # ---------------------------------------------------------------------------
 # On the machine that builds (BUILDPLATFORM): the jars are the same for every processor, and an
 # arm64 image built on amd64 would otherwise run Maven under emulation, ten times slower.
-FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-${JAVA_VERSION} AS build
+# The old builder does not say which machine it is: it takes amd64.
+FROM --platform=${BUILDPLATFORM:-linux/amd64} maven:3.9-eclipse-temurin-${JAVA_VERSION} AS build
 WORKDIR /workspace
+
+# The libraries first, from the poms alone: this layer is kept as long as no pom changes, and a
+# change in the code does not download them again. Without the code this build cannot finish.
+COPY pom.xml ./
+COPY ibr-utils/pom.xml ./ibr-utils/
+COPY Common/pom.xml ./Common/
+COPY Persistence/pom.xml ./Persistence/
+COPY Business/pom.xml ./Business/
+COPY RestServer/pom.xml ./RestServer/
+COPY Base/pom.xml ./Base/
+# Named by the parent pom, but not built: the plugin engine is installed apart, from a client
+COPY PluginEngine/pom.xml ./PluginEngine/
+RUN mvn -B -ntp -q -Pdeploy -DskipTests -pl '!PluginEngine' --fail-at-end package > /tmp/libraries.log 2>&1 || true
+
 # Version written into the build, read by the update system (docker-compose.yml: THERMOBOX_VERSION)
 ARG THERMOBOX_VERSION=dev
+# Where the build comes from (AGPL-3.0): the repository and the commit (docker-image.yml)
+ARG THERMOBOX_SOURCE=https://github.com/IbraxTheKing/ThermoBox
+ARG THERMOBOX_COMMIT=
 
-COPY pom.xml ./
 COPY ibr-utils ./ibr-utils
 COPY Common ./Common
 COPY Persistence ./Persistence
@@ -23,8 +42,8 @@ COPY Business ./Business
 COPY RestServer ./RestServer
 COPY Base ./Base
 
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -ntp -Pdeploy -DskipTests -Dthermobox.version=${THERMOBOX_VERSION} clean package
+RUN mvn -B -ntp -Pdeploy -DskipTests -pl '!PluginEngine' -Dthermobox.version=${THERMOBOX_VERSION} \
+        -Dthermobox.source=${THERMOBOX_SOURCE} -Dthermobox.commit=${THERMOBOX_COMMIT} clean package
 
 # ---------------------------------------------------------------------------
 # Runtime image
@@ -40,9 +59,12 @@ WORKDIR /app
 
 # RestServer.jar references base.jar through Class-Path: both must stay side by side.
 COPY --from=build --chown=thermobox:thermobox /workspace/deploy/RestServer.jar /workspace/deploy/base.jar ./
-COPY --chmod=755 docker/rest/entrypoint.sh /usr/local/bin/thermobox-entrypoint.sh
+# JAVA_OPTS=@/app/small.jvmopts: a small machine (compose.small.yml)
+COPY docker/rest/small.jvmopts ./
+COPY docker/rest/entrypoint.sh /usr/local/bin/thermobox-entrypoint.sh
 # A Windows checkout may have turned the script into CRLF: "/bin/sh^M: bad interpreter"
-RUN sed -i 's/\r$//' /usr/local/bin/thermobox-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/thermobox-entrypoint.sh \
+ && chmod 755 /usr/local/bin/thermobox-entrypoint.sh
 
 # thermobox_data volume: downloaded versions, backups and settings
 RUN mkdir -p /var/lib/thermobox && chown thermobox:thermobox /var/lib/thermobox
@@ -53,15 +75,17 @@ USER thermobox
 # (docker-compose.yml / .env). An empty THERMOBOX_JWT_SECRET would crash the server
 # (JwtService needs at least 32 bytes when it is set).
 ENV THERMOBOX_HTTP_HOST=0.0.0.0 \
+    THERMOBOX_DISCOVERY=false \
     THERMOBOX_HTTP_PORT=8080 \
     THERMOBOX_DATA_DIR=/var/lib/thermobox \
     THERMOBOX_IMAGE_VERSION=${THERMOBOX_VERSION} \
-    JAVA_OPTS="-Xms64m -Xmx768m -XX:G1PeriodicGCInterval=60000 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
+    JAVA_OPTS="-Xms64m -Xmx768m -XX:G1PeriodicGCInterval=60000 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true --sun-misc-unsafe-memory-access=allow"
 # -Xmx768m: the server needs a few hundred MB; without a ceiling the JVM takes a share of the
 # machine's memory and keeps it. G1PeriodicGCInterval gives unused memory back when idle.
 # ExitOnOutOfMemoryError: a server short of memory stops (and is restarted) rather than limping on.
 
-EXPOSE 8080
+# HTTP, and HTTPS once it is turned on
+EXPOSE 8080 8443
 
 # Runs /app/RestServer.jar, or the version installed from the interface (updates/current),
 # and restarts the server when it stops for an update.

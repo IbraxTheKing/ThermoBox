@@ -78,7 +78,7 @@ object Artifacts {
         return Content(requiredJava, hasUpdater)
     }
 
-    /** Java release a class file needs (major version 67 = Java 23). */
+    /** Java release a class file needs (major version 69 = Java 25). */
     fun javaVersion(classFile: InputStream): Int {
         val header = classFile.readNBytes(8)
         if (header.size < 8 || header[0] != 0xCA.toByte() || header[1] != 0xFE.toByte()) throw IOException("Invalid .class file")
