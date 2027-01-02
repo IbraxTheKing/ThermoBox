@@ -1,9 +1,9 @@
 package ax.ibr.thermobox.restserver.branding
 
+import ax.ibr.thermobox.business.alerts.SafeUrl
+import ax.ibr.thermobox.business.net.PinnedHttps
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.net.Inet4Address
-import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -28,6 +28,7 @@ class SiteLogo(
         .build(),
     /** Tests only: plain HTTP and local addresses. */
     private val allowLocal: Boolean = false,
+    private val pinned: PinnedHttps = PinnedHttps(::isPublic, connectTimeout = Duration.ofSeconds(4)),
 ) {
 
     /** The image found for [site] (a domain such as `example.com`), or null. */
@@ -63,6 +64,16 @@ class SiteLogo(
                 .header("User-Agent", "ThermoBox")
                 .header("Accept", "text/html,image/*;q=0.9,*/*;q=0.5")
                 .GET().build()
+            if (!allowLocal) {
+                // The address checked is the one connected to (a name whose DNS changes its answer)
+                val answer = pinned.send("GET", uri, HEADERS, null, Duration.ofSeconds(6), maxBytes, truncate = maxBytes == MAX_PAGE_BYTES)
+                when (answer.status) {
+                    in 200..299 -> return uri to answer.body
+                    301, 302, 303, 307, 308 -> uri = uri.resolve(answer.header("Location") ?: throw IllegalStateException("Redirect without a location"))
+                    else -> throw IllegalStateException("HTTP ${answer.status}")
+                }
+                return@repeat
+            }
             val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
             when (response.statusCode()) {
                 in 200..299 -> return uri to response.body().use { read(it, maxBytes) }
@@ -110,6 +121,7 @@ class SiteLogo(
     }
 
     companion object {
+        private val HEADERS = mapOf("User-Agent" to "ThermoBox", "Accept" to "text/html,image/*;q=0.9,*/*;q=0.5")
         private const val MAX_PAGE_BYTES = 512 * 1024
         private const val MAX_IMAGE_BYTES = 1024 * 1024
         private const val MAX_REDIRECTS = 4
@@ -151,18 +163,6 @@ class SiteLogo(
         }
 
         /** Not loopback, private, link-local, multicast, carrier-grade NAT nor unique local IPv6. */
-        internal fun isPublic(a: InetAddress): Boolean {
-            if (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress) return false
-            val b = a.address
-            if (a is Inet4Address) {
-                val first = b[0].toInt() and 0xFF
-                val second = b[1].toInt() and 0xFF
-                if (first == 0 || first >= 240) return false
-                if (first == 100 && second in 64..127) return false
-                if (first == 192 && second == 0 && (b[2].toInt() and 0xFF) == 0) return false
-            }
-            if (a is Inet6Address && (b[0].toInt() and 0xFE) == 0xFC) return false
-            return true
-        }
+        internal fun isPublic(a: InetAddress): Boolean = SafeUrl.public(a)
     }
 }

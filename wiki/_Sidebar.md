@@ -2,6 +2,7 @@
 
 **Administrer**
 - [Installer le serveur](Installer-le-serveur)
+- [Mettre en production](Production)
 - [Configuration](Configuration)
 - [Trouver le serveur](Trouver-le-serveur)
 - [HTTPS](HTTPS)

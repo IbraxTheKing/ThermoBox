@@ -46,3 +46,12 @@ data class LoginResponse(
     val expiresAt: String,
     val user: UserDto
 )
+
+/** POST /api/v2/users. Anything else a client sends (a role, a name…) is ignored. */
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+class RegistrationRequest {
+    var username: String? = null
+    var password: String? = null
+    /** The code of an invitation, when the server asks for one. */
+    var invitation: String? = null
+}

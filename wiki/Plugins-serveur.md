@@ -53,6 +53,16 @@ Ce qu'aucun plugin ne peut faire, quelles que soient ses permissions :
 - joindre un site qui n'est pas dans sa liste, un site en HTTP, ou une adresse du réseau local (le serveur lui-même, un boîtier, la box…), même par une redirection ;
 - occuper le serveur indéfiniment : chaque appel est limité (nombre d'instructions, durée). Un plugin qui boucle est interrompu, puis redémarré.
 
+### La limite de cette protection
+
+Les plugins tournent **dans le processus du serveur**. Leur code est enfermé par GraalJS (aucune classe Java, aucun fichier, aucun
+programme, des appels limités), mais ce n'est pas l'isolation d'un conteneur ou d'un processus à part : ils partagent sa mémoire et son
+processeur, et une faille de GraalJS ou de ThermoBox pourrait leur ouvrir le serveur. N'approuvez que des plugins dont vous
+connaissez l'auteur, avec le moins de permissions possible, et gardez PluginEngine à jour.
+
+Pour le réseau, l'adresse du site est vérifiée puis utilisée telle quelle : un site dont le DNS change de réponse entre la
+vérification et la connexion (*DNS rebinding*) ne mène pas au réseau local.
+
 ## Installer un plugin
 
 Dans le client : **Serveur › Plugins serveur** (administrateurs).

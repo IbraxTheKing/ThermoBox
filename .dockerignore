@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+secrets
+backups
 
 # Git / IDE
 .git

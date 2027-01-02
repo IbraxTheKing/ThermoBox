@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.plugins
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.persistence.dataservices.AlertDataService
 import ax.ibr.thermobox.persistence.plugins.PluginTables
@@ -57,7 +58,7 @@ class ServerPlugins(
     private val tablesOf: (String, List<PluginTable>) -> PluginTables,
     private val data: PluginData,
     private val engine: () -> PluginEngine?,
-    private val enabled: Boolean = System.getenv("THERMOBOX_PLUGINS")?.trim()?.lowercase() != "false",
+    private val enabled: Boolean = ServerEnvironment.variables["THERMOBOX_PLUGINS"]?.trim()?.lowercase() != "false",
     /** What the engine installed says of itself, null when none is. */
     private val engineInfo: () -> PluginEngineInfo? = { null },
 ) {

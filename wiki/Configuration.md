@@ -2,8 +2,14 @@
 
 Toute la configuration passe par des **variables d'environnement** : aucun secret ni réglage propre à
 une installation n'est dans le code ou les fichiers du projet. Avec Docker, elles viennent de `.env`
-(voir `.env.example`). Le reste se règle depuis un client, par un ADMIN (nom et logo du serveur,
+(voir `.env.example`, et `.env.production.example` pour la [production](Production)). Le reste se règle depuis un client, par un ADMIN (nom et logo du serveur,
 mode Pro, limites de température, alertes, sources du fork…).
+
+## Secrets dans des fichiers
+
+Toute variable `THERMOBOX_X` peut être donnée par un fichier : `THERMOBOX_DB_PASSWORD_FILE=/run/secrets/db`. Un fichier illisible, vide, ou
+une variable donnée des deux façons arrête le démarrage. Pour : `THERMOBOX_DB_PASSWORD`, `THERMOBOX_JWT_SECRET`,
+`THERMOBOX_MQTT_PASSWORD`, `THERMOBOX_SECRETS_KEY`, `THERMOBOX_TLS_KEYSTORE_PASSWORD`, `THERMOBOX_GITHUB_TOKEN`, `THERMOBOX_ADMIN_PASSWORD`.
 
 ## Variables
 
@@ -16,16 +22,27 @@ mode Pro, limites de température, alertes, sources du fork…).
 | `THERMOBOX_DB_ACCESS` | `jdbc` | `jdbc` (SQL direct, défaut depuis 26.12) ou `jpa` (EclipseLink, l'accès de 26.11) |
 | `THERMOBOX_JWT_SECRET` | *obligatoire* | Clé de signature des jetons, 32 caractères au moins |
 | `THERMOBOX_JWT_TTL_MINUTES` | `60` | Durée de vie d'un jeton |
-| `THERMOBOX_DRIVER` | `simulated` | `simulated` (boîtiers simulés) ou `mqtt` (vrais boîtiers) |
+| `THERMOBOX_DRIVER` | `mqtt` (`simulated` avant la 27.1.1) | `mqtt` (vrais boîtiers) ou `simulated` (mode de test : températures inventées) |
 | `THERMOBOX_MQTT_URL` | `tcp://localhost:1883` | Broker MQTT (`ssl://hôte:8883` pour TLS) |
 | `THERMOBOX_MQTT_USER` / `THERMOBOX_MQTT_PASSWORD` | *aucun* | Identifiants du broker, s'il en demande |
+| `THERMOBOX_MQTT_CA` | *autorités connues de Java* | Autorité (PEM) du certificat du broker, avec une URL `ssl://` |
+| `THERMOBOX_HTTP_ENABLED` | `true` | `false` : aucun port HTTP ; HTTPS devient obligatoire |
 | `THERMOBOX_HTTP_HOST` / `THERMOBOX_HTTP_PORT` | `localhost` / `8080` | Écoute du serveur REST (`0.0.0.0` pour le réseau) |
 | `THERMOBOX_DISCOVERY` | `true` (`false` dans l'image Docker) | Le serveur s'annonce sur le réseau local, voir [Trouver le serveur](Trouver-le-serveur) |
 | `THERMOBOX_HTTPS` | vide | HTTPS en plus de HTTP. Vide : un administrateur l'active depuis un client. `true` ou `false` : décidé ici. Voir [HTTPS](HTTPS) |
+| `THERMOBOX_HTTPS_REQUIRED` | `false` | `true` : HTTPS ou rien. Pas de HTTP (sauf `THERMOBOX_HTTP_ENABLED=true`), et pas de démarrage si HTTPS ne marche pas |
 | `THERMOBOX_HTTPS_PORT` / `THERMOBOX_HTTPS_PUBLIC_PORT` | `8443` / le même | Port écouté, et port vu par les clients si un conteneur en publie un autre |
 | `THERMOBOX_TLS_CERT` + `THERMOBOX_TLS_KEY` | | Votre certificat et sa clé (PEM) |
 | `THERMOBOX_TLS_KEYSTORE` + `THERMOBOX_TLS_KEYSTORE_PASSWORD` | | Ou un fichier PKCS#12 (`.p12`, `.pfx`) |
 | `THERMOBOX_TLS_HOSTNAMES` | | Noms et adresses ajoutés au certificat créé par le serveur |
+| `THERMOBOX_REGISTRATION_MODE` | `public` | Qui peut créer un compte : `public`, `invitation`, `admin` ou `disabled` ([détails](Premier-compte-et-utilisateurs)) |
+| `THERMOBOX_REGISTRATION_MAX_PER_IP` / `_MAX_TOTAL` | `20` / `200` | Inscriptions tentées par adresse, et en tout, par période (`0` : sans limite) |
+| `THERMOBOX_REGISTRATION_WINDOW_MINUTES` | `60` | Cette période |
+| `THERMOBOX_CORS_ALLOWED_ORIGINS` | `*` | Pages web qui peuvent appeler l'API (`https://client.exemple.fr,…`) ; `*` : toutes |
+| `THERMOBOX_CORS_ALLOW_APPS` | `true` | Avec une liste : les applications ThermoBox aussi |
+| `THERMOBOX_CORS_ALLOWED_METHODS` / `_HEADERS` | ceux de l'API | Méthodes et en-têtes que ces pages peuvent utiliser |
+| `THERMOBOX_CORS_ALLOW_CREDENTIALS` | `false` | Inutile aux clients ThermoBox ; refusé avec `*` |
+| `THERMOBOX_TRUSTED_PROXIES` | *cette machine* | Reverse proxies dont les en-têtes `X-Forwarded-*` sont crus (adresses, réseaux) |
 | `THERMOBOX_DATA_DIR` | `~/.thermobox` | Dossier de données (ci-dessous) |
 | `THERMOBOX_UPDATE_CHANNEL` | `stable` | `stable` ou `prerelease` (nightly, bêta, RC aussi), voir [Mises à jour](Mises-a-jour) |
 | `THERMOBOX_UPDATE_CHECK` | `true` | `false` coupe la recherche quotidienne de mises à jour |
@@ -59,6 +76,8 @@ updates/installation.json        dernière installation et ses étapes
 backups/                         sauvegardes de la base faites avant une mise à jour
 secrets.key                      clé des secrets des alertes (mots de passe SMTP, URL de webhooks)
 first-admin-password.txt         mot de passe provisoire du premier compte (effacé une fois changé)
+invitations/                     invitations en attente (jamais leur code)
+tls/                             certificat créé par le serveur, HTTPS activé ou non
 import-sources.json              bases d'où importer des utilisateurs
 jdbc-drivers/                    pilotes JDBC en plus, pour importer d'une autre base
 ```

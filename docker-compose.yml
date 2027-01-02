@@ -1,12 +1,19 @@
-# ThermoBox: MySQL + REST server, + MQTT broker (mqtt profile).
+# ThermoBox: MySQL + REST server, + MQTT broker (mqtt profile). To develop or to try, on a network you
+# trust: HTTP, a broker open to all. For a real installation: docker-compose.prod.yml (wiki/Production.md).
+#
 # The interface is the Angular client (Thermobox-Ng-Client), deployed on its own.
 #
-#   docker compose up -d --build                     -> MySQL + REST
-#   docker compose --profile mqtt up -d              -> + Mosquitto        (port 1883)
+#   sh scripts/init-env.sh && docker compose up -d --build          -> MySQL + REST + Mosquitto (port 1883)
+#   sh scripts/init-env.sh --test && docker compose up -d --build   -> MySQL + REST, simulated devices
 #
 # The secrets come from the .env file (created by scripts/init-env.sh, see .env.example).
 
 name: thermobox
+
+# At most 50 MB of logs for each container
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
 
 x-app-env: &app-env
   TZ: ${TZ:-Europe/Paris}
@@ -27,11 +34,18 @@ x-app-env: &app-env
   THERMOBOX_UPDATE_CHANNEL: ${THERMOBOX_UPDATE_CHANNEL:-stable}
   THERMOBOX_UPDATE_CHECK: ${THERMOBOX_UPDATE_CHECK:-true}
   THERMOBOX_GITHUB_TOKEN: ${THERMOBOX_GITHUB_TOKEN:-}
-  # Devices: simulated (default) or mqtt (with the mqtt profile, or an external broker)
-  THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-simulated}
+  # Devices: mqtt (default: with the mqtt profile, or an external broker), or simulated (test mode)
+  THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-mqtt}
   THERMOBOX_MQTT_URL: ${THERMOBOX_MQTT_URL:-tcp://mosquitto:1883}
   THERMOBOX_MQTT_USER: ${THERMOBOX_MQTT_USER:-}
   THERMOBOX_MQTT_PASSWORD: ${THERMOBOX_MQTT_PASSWORD:-}
+  # Who may create an account, which web pages may call the API, whose X-Forwarded-For is believed (wiki/Configuration.md)
+  THERMOBOX_REGISTRATION_MODE: ${THERMOBOX_REGISTRATION_MODE:-}
+  THERMOBOX_REGISTRATION_MAX_PER_IP: ${THERMOBOX_REGISTRATION_MAX_PER_IP:-}
+  THERMOBOX_REGISTRATION_MAX_TOTAL: ${THERMOBOX_REGISTRATION_MAX_TOTAL:-}
+  THERMOBOX_REGISTRATION_WINDOW_MINUTES: ${THERMOBOX_REGISTRATION_WINDOW_MINUTES:-}
+  THERMOBOX_CORS_ALLOWED_ORIGINS: ${THERMOBOX_CORS_ALLOWED_ORIGINS:-}
+  THERMOBOX_TRUSTED_PROXIES: ${THERMOBOX_TRUSTED_PROXIES:-}
   # Temperature alerts (see README): watched by this server, webhooks to the local network, key of the secrets
   THERMOBOX_ALERTS: ${THERMOBOX_ALERTS:-true}
   THERMOBOX_ALERTS_ALLOW_PRIVATE_NETWORKS: ${THERMOBOX_ALERTS_ALLOW_PRIVATE_NETWORKS:-false}
@@ -67,6 +81,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+    logging: *logging
 
   rest:
     build:
@@ -89,6 +104,9 @@ services:
       THERMOBOX_HTTP_PORT: "8080"
       # HTTPS on 8443, beside HTTP, once turned on from a client (or THERMOBOX_HTTPS=true)
       THERMOBOX_HTTPS: ${THERMOBOX_HTTPS:-}
+      # true: HTTPS or nothing (no HTTP, no start without it)
+      THERMOBOX_HTTPS_REQUIRED: ${THERMOBOX_HTTPS_REQUIRED:-}
+      THERMOBOX_HTTP_ENABLED: ${THERMOBOX_HTTP_ENABLED:-}
       THERMOBOX_HTTPS_PORT: "8443"
       THERMOBOX_HTTPS_PUBLIC_PORT: ${REST_HTTPS_PORT:-8443}
       THERMOBOX_TLS_CERT: ${TLS_CERT:-}
@@ -103,14 +121,10 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "bash", "-c", ": </dev/tcp/127.0.0.1/8080"]
-      interval: 15s
-      timeout: 3s
-      retries: 5
-      start_period: 40s
+    # Health check: the one of the image (docker/rest/healthcheck.sh)
+    logging: *logging
 
-  # Optional: broker for real devices, with THERMOBOX_DRIVER=mqtt in .env
+  # Optional, NOT SECURE (anyone may publish): broker to develop with real devices, with COMPOSE_PROFILES=mqtt in .env
   # (THERMOBOX_MQTT_URL points to this service by default).
   mosquitto:
     profiles: ["mqtt"]
@@ -120,12 +134,13 @@ services:
       - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto_data:/mosquitto/data
     ports:
-      - "${MQTT_PORT:-1883}:1883"
+      - "${MQTT_BIND:-0.0.0.0}:${MQTT_PORT:-1883}:1883"
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -t '$$SYS/#' -C 1 -i healthcheck -W 3"]
       interval: 15s
       timeout: 5s
       retries: 5
+    logging: *logging
 
 volumes:
   mysql_data:

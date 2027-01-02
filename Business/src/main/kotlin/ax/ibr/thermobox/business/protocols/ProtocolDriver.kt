@@ -19,6 +19,9 @@ abstract class ProtocolDriver {
 
     abstract fun listen()
 
+    /** Whether the boxes can be heard; null when there is nothing to connect to (simulated boxes). */
+    open val connected: Boolean? get() = null
+
     abstract fun listenToRooms()
 
     abstract fun listenToTemperatures()

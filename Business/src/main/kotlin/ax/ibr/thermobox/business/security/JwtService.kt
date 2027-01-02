@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.security
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.common.entities.User
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
@@ -25,7 +26,7 @@ object JwtService {
     private const val MIN_SECRET_BYTES = 32
 
     val tokenTtl: Duration = Duration.ofMinutes(
-        System.getenv("THERMOBOX_JWT_TTL_MINUTES")?.toLongOrNull()?.takeIf { it > 0 } ?: 60
+        ServerEnvironment.variables["THERMOBOX_JWT_TTL_MINUTES"]?.toLongOrNull()?.takeIf { it > 0 } ?: 60
     )
 
     private val algorithm = Algorithm.HMAC256(loadSecret())
@@ -71,7 +72,7 @@ object JwtService {
     }
 
     private fun loadSecret(): ByteArray {
-        val configured = System.getenv("THERMOBOX_JWT_SECRET")
+        val configured = ServerEnvironment.variables["THERMOBOX_JWT_SECRET"]
         if (configured != null) {
             val bytes = configured.toByteArray(Charsets.UTF_8)
             require(bytes.size >= MIN_SECRET_BYTES) {

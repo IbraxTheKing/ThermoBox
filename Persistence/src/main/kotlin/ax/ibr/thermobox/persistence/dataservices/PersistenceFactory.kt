@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.persistence.dataservices
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.common.entities.Access
 import ax.ibr.thermobox.common.entities.Favorite
 import ax.ibr.thermobox.common.entities.UserGroup
@@ -62,7 +63,7 @@ object PersistenceFactory {
      * `THERMOBOX_DB_ACCESS`: `jdbc` (default) or `jpa`.
      * @throws IllegalStateException for any other value, so a typo does not go unnoticed
      */
-    fun accessMode(env: Map<String, String> = System.getenv()): AccessMode =
+    fun accessMode(env: Map<String, String> = ServerEnvironment.variables): AccessMode =
         when (val v = env["THERMOBOX_DB_ACCESS"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }) {
             null, "jdbc" -> AccessMode.JDBC
             "jpa" -> AccessMode.JPA
@@ -179,11 +180,16 @@ object PersistenceFactory {
         if (pluginDbHolder.isInitialized()) pluginDbHolder.value.close()
     }
 
+    /** Whether the database answers (the health of the server). */
+    fun ping(): Boolean = pick({
+        emf.createEntityManager().let { em -> try { em.createNativeQuery("SELECT 1").singleResult != null } finally { em.close() } }
+    }, { db -> db.read { it.isValid(2) } })
+
     /** Full SQL dump of the database (gzip), with the same connection settings as JPA. */
     fun backupDatabase(file: Path): BackupResult =
         DatabaseBackup(databaseUrl(), requireEnv("THERMOBOX_DB_USER"), requireEnv("THERMOBOX_DB_PASSWORD")).write(file)
 
-    private fun databaseUrl(): String = System.getenv("THERMOBOX_DB_URL") ?: DEFAULT_DB_URL
+    private fun databaseUrl(): String = ServerEnvironment.variables["THERMOBOX_DB_URL"] ?: DEFAULT_DB_URL
 
     /**
      * JDBC settings read from the environment, so no credentials live in persistence.xml:
@@ -208,7 +214,7 @@ object PersistenceFactory {
      * other requests wait their turn. MySQL accepts 151 by default, for every server together.
      * @throws IllegalStateException for a value that is not a number from 1 to 500
      */
-    fun poolSize(env: Map<String, String> = System.getenv()): Int {
+    fun poolSize(env: Map<String, String> = ServerEnvironment.variables): Int {
         val raw = env["THERMOBOX_DB_POOL_SIZE"]?.trim()?.takeIf { it.isNotEmpty() } ?: return DEFAULT_POOL_SIZE
         return raw.toIntOrNull()?.takeIf { it in 1..500 } ?: error("THERMOBOX_DB_POOL_SIZE=$raw is not valid: a number from 1 to 500")
     }
@@ -216,5 +222,5 @@ object PersistenceFactory {
     private const val DEFAULT_POOL_SIZE = 20
 
     private fun requireEnv(name: String): String =
-        System.getenv(name) ?: error("Environment variable $name is not set")
+        ServerEnvironment.variables[name] ?: error("Environment variable $name is not set")
 }

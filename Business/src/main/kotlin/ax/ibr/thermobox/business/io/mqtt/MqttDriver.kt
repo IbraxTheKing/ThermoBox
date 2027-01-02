@@ -17,11 +17,17 @@ import org.eclipse.paho.client.mqttv3.MqttClient
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
+import ax.ibr.thermobox.business.security.SecurityLog
+import org.eclipse.paho.client.mqttv3.MqttException
+import java.nio.file.Path
+import java.security.cert.CertificateException
 import java.time.LocalDateTime
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocketFactory
 import kotlin.getValue
 
 /**
@@ -48,7 +54,14 @@ class MqttDriver(
     private val clientId: String = "thermobox-${System.currentTimeMillis()}",
     private val brokerUser: String? = null,
     private val brokerPassword: String? = null,
+    /** The authority of the broker's certificate (PEM); null: those the JVM knows. */
+    private val ca: Path? = null,
 ) : ProtocolDriver() {
+
+    /** Read at the start: a file that is missing stops the server rather than each connection. */
+    private val tls: SSLSocketFactory? = ca?.let { MqttTls.trusting(it) }
+
+    override val connected: Boolean get() = subscriber.isConnected
 
     private fun options() = MqttConnectOptions().apply {
         isCleanSession = true
@@ -56,6 +69,9 @@ class MqttDriver(
         connectionTimeout = CONNECT_TIMEOUT_S
         brokerUser?.let { userName = it }
         brokerPassword?.let { password = it.toCharArray() }
+        // The name of the URL must be in the certificate, with our own authority too
+        isHttpsHostnameVerificationEnabled = true
+        tls?.let { socketFactory = it }
     }
 
     /** The topics listened to, and what to do with what arrives there: made again on each connection. */
@@ -173,12 +189,26 @@ class MqttDriver(
                 try {
                     subscriber.connect(options())
                 } catch (e: Exception) {
-                    println("[MqttDriver] broker $brokerUrl not reachable (${e.message}): next try in ${wait / 1000} s")
+                    val why = refusal(e)
+                    if (why != null) SecurityLog.warn("MQTT", "the broker $brokerUrl refused the server: $why", brokerUrl)
+                    else println("[MqttDriver] broker $brokerUrl not reachable (${e.message}): next try in ${wait / 1000} s")
                     Thread.sleep(wait)
                     wait = (wait * 2).coerceAtMost(RETRY_MAX_MS)
                 }
             }
         }, "thermobox-mqtt-connect").apply { isDaemon = true }.start()
+    }
+
+    /** Why the broker said no, or its certificate was not accepted; null for a broker that does not answer. */
+    private fun refusal(e: Exception): String? {
+        val code = (e as? MqttException)?.reasonCode
+        return when {
+            code == MqttException.REASON_CODE_FAILED_AUTHENTICATION.toInt() || code == MqttException.REASON_CODE_NOT_AUTHORIZED.toInt() ->
+                "wrong THERMOBOX_MQTT_USER or THERMOBOX_MQTT_PASSWORD"
+            generateSequence<Throwable>(e) { it.cause }.take(8).any { it is SSLException || it is CertificateException } ->
+                "its certificate is not accepted (THERMOBOX_MQTT_CA, or the name of THERMOBOX_MQTT_URL): ${generateSequence<Throwable>(e) { it.cause }.take(8).last().message}"
+            else -> null
+        }
     }
 
     private fun save(roomId: Long, value: Float, at: LocalDateTime) {

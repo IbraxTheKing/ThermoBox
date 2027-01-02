@@ -36,3 +36,11 @@ build/
 .DS_Store
 ### Deployment (mvn -Pdeploy) ###
 deploy/
+
+### Secrets and backups ###
+.env
+.env.*
+!.env.example
+!.env.production.example
+secrets/
+backups/

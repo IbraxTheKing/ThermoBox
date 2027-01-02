@@ -130,7 +130,7 @@ class ChannelsTest {
         assertTrue(refused("http://example.org/hook").contains("HTTPS"))
         assertTrue(refused("ftp://example.org/hook").contains("https://"))
         assertTrue(refused("https://user:pw@example.org/hook").contains("Authorization"))
-        for (a in listOf("127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.10", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1")) {
+        for (a in listOf("127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.10", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::1", "2002:7f00:1::")) {
             assertTrue(refused("https://hook.example.org/x", a).contains("private or local"), a)
         }
         // Allowed on purpose (THERMOBOX_ALERTS_ALLOW_PRIVATE_NETWORKS)

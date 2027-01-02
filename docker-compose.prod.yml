@@ -1,0 +1,182 @@
+# ThermoBox in production: HTTPS only, secrets in files, a broker with accounts, backups.
+# Not added to docker-compose.yml (development): it replaces it, with the same volumes, so an
+# installation moves from one to the other with its data.
+#
+#   sh scripts/init-production.sh            -> .env and secrets/ (--test: simulated boxes)
+#   docker compose up -d                     -> COMPOSE_FILE in .env names this file
+#
+# Guide: wiki/Production.md. Behind a reverse proxy: compose.proxy.yml.
+
+name: thermobox
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: "${LOG_MAX_FILES:-5}"
+
+services:
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_unicode_ci"
+      - "--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-512M}"
+      - "--performance-schema=${MYSQL_PERFORMANCE_SCHEMA:-OFF}"
+    mem_limit: ${MYSQL_MEMORY:-1536m}
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-thermobox}
+      MYSQL_USER: ${MYSQL_USER:-thermobox}
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
+    secrets: [mysql_root_password, mysql_password]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # No port on the machine, and a network without access to the outside
+    networks: [database]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # « Access denied » is an answer too: no password needed here
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *logging
+
+  rest:
+    image: ${THERMOBOX_IMAGE:?THERMOBOX_IMAGE missing (ghcr.io/ibraxtheking/thermobox:27.1.1-lts)}
+    restart: unless-stopped
+    mem_limit: ${REST_MEMORY:-1g}
+    # Not root (user 10001 of the image), nothing to gain, and a file system it cannot change:
+    # it only writes to its volume
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      JAVA_OPTS: ${REST_JAVA_OPTS:--Xms64m -Xmx768m -XX:G1PeriodicGCInterval=60000 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true}
+      THERMOBOX_HTTP_HOST: 0.0.0.0
+      THERMOBOX_DISCOVERY: "false"
+      # HTTPS or nothing: no HTTP port, and no start without a working certificate
+      THERMOBOX_HTTPS_REQUIRED: "true"
+      THERMOBOX_HTTPS_PORT: "8443"
+      THERMOBOX_HTTPS_PUBLIC_PORT: ${REST_HTTPS_PORT:-8443}
+      THERMOBOX_TLS_CERT: ${TLS_CERT:-}
+      THERMOBOX_TLS_KEY: ${TLS_KEY:-}
+      THERMOBOX_TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
+      THERMOBOX_TRUSTED_PROXIES: ${THERMOBOX_TRUSTED_PROXIES:-}
+      THERMOBOX_CORS_ALLOWED_ORIGINS: ${THERMOBOX_CORS_ALLOWED_ORIGINS:?THERMOBOX_CORS_ALLOWED_ORIGINS missing (https://client.example.com, the address of your web client)}
+      THERMOBOX_REGISTRATION_MODE: ${THERMOBOX_REGISTRATION_MODE:-admin}
+      THERMOBOX_REGISTRATION_MAX_PER_IP: ${THERMOBOX_REGISTRATION_MAX_PER_IP:-}
+      THERMOBOX_REGISTRATION_MAX_TOTAL: ${THERMOBOX_REGISTRATION_MAX_TOTAL:-}
+      THERMOBOX_REGISTRATION_WINDOW_MINUTES: ${THERMOBOX_REGISTRATION_WINDOW_MINUTES:-}
+      THERMOBOX_DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-thermobox}?allowPublicKeyRetrieval=true&useSSL=false"
+      THERMOBOX_DB_USER: ${MYSQL_USER:-thermobox}
+      THERMOBOX_DB_PASSWORD_FILE: /run/secrets/mysql_password
+      THERMOBOX_DB_ACCESS: ${THERMOBOX_DB_ACCESS:-jdbc}
+      THERMOBOX_DB_POOL_SIZE: ${THERMOBOX_DB_POOL_SIZE:-20}
+      THERMOBOX_JWT_SECRET_FILE: /run/secrets/jwt_secret
+      THERMOBOX_JWT_TTL_MINUTES: ${THERMOBOX_JWT_TTL_MINUTES:-60}
+      THERMOBOX_ADMIN_USERNAME: ${THERMOBOX_ADMIN_USERNAME:-admin}
+      THERMOBOX_PROVISIONAL_PASSWORD_DAYS: ${THERMOBOX_PROVISIONAL_PASSWORD_DAYS:-7}
+      THERMOBOX_UPDATE_CHANNEL: ${THERMOBOX_UPDATE_CHANNEL:-stable}
+      THERMOBOX_UPDATE_CHECK: ${THERMOBOX_UPDATE_CHECK:-true}
+      THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-mqtt}
+      THERMOBOX_MQTT_URL: ${THERMOBOX_MQTT_URL:-ssl://mosquitto:8883}
+      THERMOBOX_MQTT_USER: ${THERMOBOX_MQTT_USER:-thermobox-server}
+      THERMOBOX_MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
+      THERMOBOX_MQTT_CA: /run/secrets/mqtt_ca
+      THERMOBOX_ALERTS: ${THERMOBOX_ALERTS:-true}
+      THERMOBOX_ALERTS_ALLOW_PRIVATE_NETWORKS: ${THERMOBOX_ALERTS_ALLOW_PRIVATE_NETWORKS:-false}
+      THERMOBOX_SECRETS_KEY: ${THERMOBOX_SECRETS_KEY:-}
+    secrets: [mysql_password, jwt_secret, mqtt_password, mqtt_ca]
+    ports:
+      - "${REST_BIND:-0.0.0.0}:${REST_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - thermobox_data:/var/lib/thermobox
+      # A certificate of yours: TLS_CERT=/run/tls/fullchain.pem, TLS_KEY=/run/tls/privkey.pem
+      - ./secrets/tls:/run/tls:ro
+    networks: [database, front]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # Health check: the one of the image (docker/rest/healthcheck.sh), in HTTPS here
+    logging: *logging
+
+  # COMPOSE_PROFILES=mqtt in .env (default); without it in test mode, or with a broker of yours
+  mosquitto:
+    profiles: ["mqtt"]
+    image: eclipse-mosquitto:2.0
+    restart: unless-stopped
+    user: "1883:1883"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./docker/mosquitto/mosquitto.prod.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/mosquitto/acl:/mosquitto/config/acl:ro
+      - ./secrets/mqtt:/mosquitto/secrets:ro
+      - mosquitto_data:/mosquitto/data
+    ports:
+      # For the boxes of the local network. Do not open this port on your router
+      - "${MQTT_BIND:-0.0.0.0}:${MQTT_TLS_PORT:-8883}:8883"
+    networks: [front]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8883"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    entrypoint: ["bash", "/usr/local/bin/backup.sh"]
+    command: ["loop"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-thermobox}
+      MYSQL_USER: ${MYSQL_USER:-thermobox}
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    secrets: [mysql_password]
+    volumes:
+      - ./docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
+      - thermobox_data:/data:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups
+    networks: [database]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      # Its first start creates the tables: nothing to save before
+      rest:
+        condition: service_healthy
+    logging: *logging
+
+networks:
+  # MySQL, with those who use it; no way out
+  database:
+    internal: true
+  front:
+
+volumes:
+  mysql_data:
+  thermobox_data:
+  mosquitto_data:
+
+# Files of secrets/, a folder only its owner can enter (scripts/init-production.sh)
+secrets:
+  mysql_root_password: { file: ./secrets/mysql_root_password }
+  mysql_password: { file: ./secrets/mysql_password }
+  jwt_secret: { file: ./secrets/jwt_secret }
+  mqtt_password: { file: ./secrets/mqtt_password }
+  mqtt_ca: { file: ./secrets/mqtt/ca.crt }

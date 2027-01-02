@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.users.imports
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.update.UpdateConfig
 import com.fasterxml.jackson.databind.ObjectMapper
 import java.net.URLClassLoader
@@ -47,14 +48,14 @@ object DatabaseSources {
 
     private val mapper = ObjectMapper()
 
-    fun file(env: Map<String, String> = System.getenv()): Path? {
+    fun file(env: Map<String, String> = ServerEnvironment.variables): Path? {
         env["THERMOBOX_IMPORT_SOURCES"]?.trim()?.takeIf { it.isNotEmpty() }?.let { return Path.of(it) }
         val default = UpdateConfig.fromEnvironment(env).directory.resolve("import-sources.json")
         return default.takeIf { Files.isRegularFile(it) }
     }
 
     /** The sources set, in the order of the file; none when there is no file. */
-    fun all(env: Map<String, String> = System.getenv()): List<Source> {
+    fun all(env: Map<String, String> = ServerEnvironment.variables): List<Source> {
         val file = file(env) ?: return emptyList()
         if (!Files.isRegularFile(file)) return emptyList()
         return try {
@@ -69,7 +70,7 @@ object DatabaseSources {
     }
 
     /** The list given by the query of the source [name]. */
-    fun read(name: String, env: Map<String, String> = System.getenv()): ImportTable {
+    fun read(name: String, env: Map<String, String> = ServerEnvironment.variables): ImportTable {
         val source = all(env).firstOrNull { it.name == name } ?: throw ImportException("unknown_source", "No such source.")
         val props = Properties()
         source.user?.let { props["user"] = it }

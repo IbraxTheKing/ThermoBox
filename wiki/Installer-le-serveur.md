@@ -5,13 +5,15 @@ Un serveur ThermoBox, c'est le serveur REST (`RestServer.jar` et `base.jar`), un
 ([Thermobox-Ng-Client](https://github.com/IbraxTheKing/Thermobox-Ng-Client)), qui se connecte à
 l'adresse du serveur.
 
-## Avec Docker (recommandé)
+Pour une installation qui servira vraiment, suivez [Mettre en production](Production) : ce qui suit est fait pour essayer et
+développer (HTTP, broker MQTT ouvert à tous).
+
+## Avec Docker
 
 ```bash
 git clone https://github.com/IbraxTheKing/ThermoBox.git && cd ThermoBox
-sh scripts/init-env.sh                        # crée .env avec des secrets aléatoires
-docker compose up -d --build                  # MySQL + serveur REST
-docker compose --profile mqtt up -d --build   # + broker MQTT pour de vrais boîtiers
+sh scripts/init-env.sh                        # crée .env ; --test : boîtiers simulés, pour essayer sans matériel
+docker compose up -d --build                  # MySQL + serveur REST + broker MQTT
 ```
 
 Le serveur répond sur `http://localhost:8080` (et en [HTTPS](HTTPS) si vous l'activez) (API : `/api/v2`). Les images publiées
@@ -64,8 +66,8 @@ Restart=on-failure
   (`THERMOBOX_DB_MIGRATE=false` le laisse à l'administrateur).
 - S'il n'y a aucun utilisateur, un compte **ADMIN** est créé ; son mot de passe provisoire est dans
   `<dossier de données>/first-admin-password.txt`. Voir [Premier compte et utilisateurs](Premier-compte-et-utilisateurs).
-- Sans configuration MQTT, les boîtiers sont **simulés** (`THERMOBOX_DRIVER=simulated`) : pratique pour
-  essayer, à changer pour de vrais boîtiers ([Boîtiers MQTT](Boitiers-MQTT)).
+- Le serveur écoute de **vrais boîtiers** ([Boîtiers MQTT](Boitiers-MQTT)). Pour essayer sans matériel, le mode de test les simule :
+  `THERMOBOX_DRIVER=simulated`.
 - Installez ensuite un client (Thermobox-Ng-Client) et connectez-le à l'adresse du serveur.
 
 Une valeur de configuration invalide (`THERMOBOX_DRIVER=modbus`, une URL MQTT mal formée) arrête le

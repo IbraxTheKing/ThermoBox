@@ -14,7 +14,9 @@ import ax.ibr.thermobox.restserver.security.AllowedWithProvisionalPassword
 import ax.ibr.thermobox.restserver.security.currentToken
 import ax.ibr.thermobox.restserver.security.currentUser
 import ax.ibr.utils.rest.PublicEndpoint
+import ax.ibr.thermobox.restserver.filters.ClientAddressFilter
 import jakarta.ws.rs.*
+import jakarta.ws.rs.container.ContainerRequestContext
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
@@ -34,7 +36,7 @@ class AuthResource {
     @POST
     @Path("/login")
     @PublicEndpoint
-    fun login(credentials: LoginRequest?): Response {
+    fun login(credentials: LoginRequest?, @Context request: ContainerRequestContext): Response {
         val username = credentials?.username?.trim().orEmpty()
         val password = credentials?.password.orEmpty()
         if (username.isEmpty() || password.isEmpty()) {
@@ -53,7 +55,7 @@ class AuthResource {
                 return error(Response.Status.UNAUTHORIZED, "Provisional password expired: ask an administrator for a new one", "provisional_expired")
             }
             Authenticator.Result.Refused -> {
-                RateLimiter.recordFailure(username)
+                RateLimiter.recordFailure(username, ClientAddressFilter.address(request)?.hostAddress)
                 return error(Response.Status.UNAUTHORIZED, "Invalid username or password")
             }
         }
@@ -91,11 +93,11 @@ class AuthResource {
     @Path("/password")
     @AllowedWithProvisionalPassword
     @Audited("account.password", body = false)
-    fun changePassword(request: ChangePasswordRequest?, @Context securityContext: SecurityContext): Response {
+    fun changePassword(change: ChangePasswordRequest?, @Context securityContext: SecurityContext, @Context request: ContainerRequestContext): Response {
         val user = securityContext.currentUser
         val username = user.username.orEmpty()
-        val current = request?.currentPassword.orEmpty()
-        val new = request?.newPassword.orEmpty()
+        val current = change?.currentPassword.orEmpty()
+        val new = change?.newPassword.orEmpty()
         if (current.isEmpty() || new.isEmpty()) return error(Response.Status.BAD_REQUEST, "currentPassword and newPassword are required")
         if (RateLimiter.isBlocked(username)) return error(Response.Status.TOO_MANY_REQUESTS, "Too many attempts. Please try again later.")
         return when (val result = PasswordChange.change(user, current, new)) {
@@ -104,7 +106,7 @@ class AuthResource {
                 Response.noContent().build()
             }
             PasswordChange.Result.WrongCurrent -> {
-                RateLimiter.recordFailure(username)
+                RateLimiter.recordFailure(username, ClientAddressFilter.address(request)?.hostAddress)
                 error(Response.Status.FORBIDDEN, "The current password is wrong", "wrong_password")
             }
             is PasswordChange.Result.Refused ->

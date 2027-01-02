@@ -1,0 +1,24 @@
+# Who may do what on the production broker. What is not written here is refused.
+#
+# The account of a box is named after its id in ThermoBox (scripts/mqtt-account.sh add 42), and %u
+# is the name of the account: box 42 can only send the temperature of 42 and read the setpoint
+# of 42, whatever it claims to be.
+
+pattern write thermobox/temperatures/%u
+pattern read thermobox/setpoints/%u
+# Boxes installed before 26.11
+pattern read thermobox/consignes/%u
+
+# The ThermoBox server
+user thermobox-server
+topic read thermobox/rooms
+topic read thermobox/salles
+topic read thermobox/temperatures/+
+topic write thermobox/setpoints/+
+topic write thermobox/consignes/+
+
+# To let new boxes announce themselves, and nothing else. This account does not exist until
+# « scripts/mqtt-account.sh enrolment », and is best removed once they are installed.
+user thermobox-enrolment
+topic write thermobox/rooms
+topic write thermobox/salles
