@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.alerts
 
+import ax.ibr.thermobox.business.net.PinnedHttps
 import ax.ibr.thermobox.common.alerts.DeliveryKind
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -26,7 +27,8 @@ import javax.crypto.spec.SecretKeySpec
  * - every address of the host must be public: no loopback, private (10/8, 172.16/12, 192.168/16,
  *   fc00::/7), link-local (169.254/16, fe80::/10), shared (100.64/10), multicast or unspecified,
  *   unless [allowPrivate] (THERMOBOX_ALERTS_ALLOW_PRIVATE_NETWORKS);
- * - checked again before every request (the host could have been given another address since).
+ * - checked again at every request, on the very address the connection goes to (PinnedHttps): a name
+ *   whose address changes in between (DNS rebinding) leads nowhere else.
  */
 object SafeUrl {
 
@@ -65,10 +67,19 @@ object SafeUrl {
                 (b[0] == 172 && b[1] in 16..31) || (b[0] == 192 && b[1] == 168) || (b[0] == 192 && b[1] == 0 && b[2] == 0) ||
                 (b[0] == 198 && b[1] in 18..19) || b[0] >= 224)
             is Inet6Address -> {
-                // fc00::/7 (unique local), and IPv4-mapped / IPv4-compatible addresses: judged as IPv4
+                // fc00::/7 (unique local)
                 if ((b[0] and 0xfe) == 0xfc) return false
+                // 64:ff9b:1::/48: NAT64 of a local network
+                if (b.subList(0, 6) == listOf(0, 0x64, 0xff, 0x9b, 0, 1)) return false
+                // Addresses that hold an IPv4 one, judged as that one: IPv4-mapped and IPv4-compatible,
+                // NAT64 (64:ff9b::/96), 6to4 (2002::/16)
                 val mapped = b.subList(0, 10).all { it == 0 } && ((b[10] == 0xff && b[11] == 0xff) || (b[10] == 0 && b[11] == 0))
-                if (mapped) public(InetAddress.getByAddress(a.address.copyOfRange(12, 16))) else true
+                val nat64 = b.subList(0, 12) == listOf(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0)
+                when {
+                    mapped || nat64 -> public(InetAddress.getByAddress(a.address.copyOfRange(12, 16)))
+                    b[0] == 0x20 && b[1] == 0x02 -> public(InetAddress.getByAddress(a.address.copyOfRange(2, 6)))
+                    else -> true
+                }
             }
             else -> false
         }
@@ -98,49 +109,61 @@ class WebhookSender(
         .followRedirects(HttpClient.Redirect.NEVER)
         .build(),
     private val timeout: Duration = Duration.ofSeconds(15),
+    private val pinned: PinnedHttps = PinnedHttps(SafeUrl::public, connectTimeout = Duration.ofSeconds(10)),
 ) {
     private val json = ObjectMapper()
 
+    /** What matters of an answer. */
+    private class Answer(val code: Int, val body: String, val retryAfter: String?)
+
     fun send(settings: WebhookSettings, secrets: ChannelSecrets, message: AlertMessage): SendResult {
         val url = secrets.url ?: return SendResult.Failed("No webhook URL")
+        val private = allowPrivate()
         val uri = try {
-            SafeUrl.check(url, allowPrivate())
+            SafeUrl.check(url, private)
         } catch (e: IllegalArgumentException) {
             return SendResult.Failed(e.message ?: "URL refused")
         }
         val body = json.writeValueAsString(payload(settings, message))
-        val request = HttpRequest.newBuilder(uri)
-            .timeout(timeout)
-            .header("Content-Type", "application/json; charset=utf-8")
-            .header("User-Agent", "ThermoBox-Alerts")
-            .header("X-ThermoBox-Event", message.kind.name)
-            .apply {
-                secrets.authorization?.takeIf { it.isNotBlank() }?.let { header("Authorization", it) }
-                secrets.signingSecret?.takeIf { it.isNotBlank() }?.let { header("X-ThermoBox-Signature", "sha256=" + hmac(it, body)) }
-            }
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build()
+        val headers = linkedMapOf(
+            "Content-Type" to "application/json; charset=utf-8",
+            "User-Agent" to "ThermoBox-Alerts",
+            "X-ThermoBox-Event" to message.kind.name,
+        )
+        secrets.authorization?.takeIf { it.isNotBlank() }?.let { headers["Authorization"] = it }
+        secrets.signingSecret?.takeIf { it.isNotBlank() }?.let { headers["X-ThermoBox-Signature"] = "sha256=" + hmac(it, body) }
         val response = try {
-            http.send(request, HttpResponse.BodyHandlers.ofString())
+            if (private) {
+                val request = HttpRequest.newBuilder(uri).timeout(timeout).apply { headers.forEach { (k, v) -> header(k, v) } }
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build()
+                http.send(request, HttpResponse.BodyHandlers.ofString()).let { Answer(it.statusCode(), it.body().orEmpty(), it.headers().firstValue("Retry-After").orElse(null)) }
+            } else {
+                // Only the start of the answer is ever shown
+                pinned.send("POST", uri, headers, body.toByteArray(), timeout, MAX_ANSWER, truncate = true)
+                    .let { Answer(it.status, String(it.body, Charsets.UTF_8), it.header("Retry-After")) }
+            }
+        } catch (e: IllegalArgumentException) {
+            // The name leads to a local address now
+            return SendResult.Failed(e.message ?: "URL refused")
         } catch (e: IOException) {
             return SendResult.Retry("${uri.host} unreachable: ${e.message ?: e.javaClass.simpleName}")
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             return SendResult.Retry("Interrupted")
         }
-        val code = response.statusCode()
-        val detail = response.body().orEmpty().replace(Regex("\\s+"), " ").take(200)
+        val code = response.code
+        val detail = response.body.replace(Regex("\\s+"), " ").take(200)
         return when {
             code in 200..299 -> SendResult.Sent
-            code == 429 -> SendResult.Retry("$code: rate limited by ${uri.host}", retryAfter(response))
+            code == 429 -> SendResult.Retry("$code: rate limited by ${uri.host}", retryAfter(response.retryAfter))
             code == 408 || code >= 500 -> SendResult.Retry("$code from ${uri.host} $detail".trim())
             code in 300..399 -> SendResult.Failed("$code: the webhook redirects (not followed), give its final URL")
             else -> SendResult.Failed("$code from ${uri.host} $detail".trim())
         }
     }
 
-    private fun retryAfter(r: HttpResponse<String>): Duration? =
-        r.headers().firstValue("Retry-After").orElse(null)?.trim()?.toDoubleOrNull()?.let { Duration.ofMillis((it * 1000).toLong().coerceIn(1000, 3_600_000)) }
+    private fun retryAfter(value: String?): Duration? =
+        value?.trim()?.toDoubleOrNull()?.let { Duration.ofMillis((it * 1000).toLong().coerceIn(1000, 3_600_000)) }
 
     internal fun payload(settings: WebhookSettings, m: AlertMessage): ObjectNode = when (settings.format) {
         WebhookFormat.DISCORD -> json.createObjectNode().apply {
@@ -322,6 +345,8 @@ class WebhookSender(
     }
 
     companion object {
+        private const val MAX_ANSWER = 64 * 1024
+
         fun hmac(key: String, body: String): String {
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))

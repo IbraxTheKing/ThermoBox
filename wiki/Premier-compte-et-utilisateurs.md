@@ -67,3 +67,30 @@ lettres et chiffres, différent du nom du compte et du provisoire.
 Un mot de passe provisoire **expire** (`THERMOBOX_PROVISIONAL_PASSWORD_DAYS`, 7 jours par défaut, ou
 le choix de l'admin à l'import) : la connexion est alors refusée et un ADMIN en donne un nouveau
 (client : la fiche de l'utilisateur, ou `POST /api/v2/users/{id}/provisional-password`).
+
+## Inscriptions
+
+`THERMOBOX_REGISTRATION_MODE` dit qui peut créer un compte (`POST /api/v2/users`). Le compte créé est toujours VIEWER et ne voit aucune salle
+tant qu'un ADMIN ne lui en donne pas. Un **ADMIN connecté peut toujours créer un compte**, dans tous les modes.
+
+| Mode | Les autres | Réponse en cas de refus |
+|---|---|---|
+| `public` (défaut) | Tout le monde | |
+| `invitation` | Avec une invitation valide | `403 invitation_invalid` |
+| `admin` | Non : il faut demander à un administrateur | `403 registration_admin` |
+| `disabled` | Non | `403 registration_disabled` |
+
+Les limites (20 tentatives par adresse et 200 en tout, par heure) se règlent avec `THERMOBOX_REGISTRATION_MAX_PER_IP`, `_MAX_TOTAL` et
+`_WINDOW_MINUTES`. Au-delà : `429 registration_limited`, avec `Retry-After`. Elles sont à part de celle des connexions. Si tous vos utilisateurs
+passent par la même adresse (un reverse proxy), déclarez-le dans `THERMOBOX_TRUSTED_PROXIES`.
+
+**Invitations** (ADMIN). Chacune sert pour un seul compte, et expire (7 jours, 90 au plus) :
+
+```bash
+curl -X POST https://serveur:8443/api/v2/invitations -H "Authorization: Bearer $JETON" \
+  -H 'Content-Type: application/json' -d '{"days": 7, "note": "Nouvelle collègue"}'
+# {"id": "…", "code": "…", "expiresAt": "…"} : le code n'est donné qu'ici
+```
+
+La personne s'inscrit avec `{"username": "…", "password": "…", "invitation": "<code>"}`. `GET /api/v2/invitations` liste celles qui restent,
+`DELETE /api/v2/invitations/<id>` en annule une.

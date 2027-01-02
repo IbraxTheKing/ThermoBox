@@ -3,6 +3,7 @@ package ax.ibr.thermobox.restserver.filters
 import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.common.entities.User
 import ax.ibr.thermobox.restserver.security.AllowedWithProvisionalPassword
+import ax.ibr.thermobox.restserver.security.IdentifiesCaller
 import ax.ibr.thermobox.restserver.security.JwtSecurityContext
 import ax.ibr.thermobox.business.security.JwtService
 import ax.ibr.thermobox.business.security.ProvisionalPasswords
@@ -50,7 +51,10 @@ class SecurityFilter : ContainerRequestFilter {
         val method = resourceInfo.resourceMethod ?: return
         if (method.isAnnotationPresent(PublicEndpoint::class.java) ||
             resourceInfo.resourceClass?.isAnnotationPresent(PublicEndpoint::class.java) == true
-        ) return
+        ) {
+            if (method.isAnnotationPresent(IdentifiesCaller::class.java)) identify(requestContext)
+            return
+        }
 
         val token = extractBearerToken(requestContext)
             ?: return unauthorized(requestContext, "Missing bearer token")
@@ -78,6 +82,14 @@ class SecurityFilter : ContainerRequestFilter {
             val isOwner = it.allowOwner && isOwner(requestContext, it.ownerParam, user)
             if (!hasRole && !isOwner) return forbidden(requestContext)
         }
+    }
+
+    /** The user of a public endpoint, when a token says who it is; never a refusal. */
+    private fun identify(context: ContainerRequestContext) {
+        val jwt = extractBearerToken(context)?.let { JwtService.verify(it) } ?: return
+        val user = jwt.subject.toLongOrNull()?.let { userService.getById(it) } ?: return
+        if (user.type == null || user.passwordChangeRequired) return
+        context.securityContext = JwtSecurityContext(user, jwt, context.securityContext?.isSecure == true)
     }
 
     private fun extractBearerToken(context: ContainerRequestContext): String? {

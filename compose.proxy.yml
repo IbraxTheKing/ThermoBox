@@ -1,0 +1,24 @@
+# Production behind a reverse proxy of this machine (nginx, Caddy, Traefik) that does the HTTPS:
+# the server only answers in HTTP, and only to this machine. In .env:
+#
+#   COMPOSE_FILE=docker-compose.prod.yml:compose.proxy.yml
+#
+# Examples of proxies: wiki/Production.md. Needs Docker Compose 2.24.4 or later (!override).
+
+services:
+  rest:
+    environment:
+      THERMOBOX_HTTPS_REQUIRED: "false"
+      THERMOBOX_HTTPS: "false"
+      THERMOBOX_HTTP_ENABLED: "true"
+      THERMOBOX_HTTP_PORT: "8080"
+      # The proxy reaches the container from the address of this network, which nobody else has
+      THERMOBOX_TRUSTED_PROXIES: ${THERMOBOX_TRUSTED_PROXIES:-172.30.27.0/24}
+    ports: !override
+      - "127.0.0.1:${REST_PORT:-8080}:8080"
+
+networks:
+  front:
+    ipam:
+      config:
+        - subnet: ${FRONT_SUBNET:-172.30.27.0/24}

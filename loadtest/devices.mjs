@@ -125,7 +125,7 @@ console.log(`${count} box(es) (${devices.length} on the server), a measurement e
 const sockets = [];
 for (let i = 0; i < Math.min(CONNECTIONS, count); i++) {
   sockets.push(await connect(`thermobox-loadtest-${process.pid}-${i}`).catch((e) => {
-    console.error(`MQTT ${BROKER.host}: ${e.message}. Broker started (docker compose --profile mqtt up -d)?`);
+    console.error(`MQTT ${BROKER.host}: ${e.message}. Broker started (COMPOSE_PROFILES=mqtt in .env, docker compose up -d)?`);
     process.exit(1);
   }));
 }

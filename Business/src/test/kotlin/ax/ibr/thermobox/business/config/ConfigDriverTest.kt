@@ -9,9 +9,10 @@ import org.junit.jupiter.api.Test
 class ConfigDriverTest {
 
     @Test
-    fun `simulated by default`() {
+    fun `real devices by default, simulated ones when asked`() {
         val c = ConfigDriver.fromEnvironment(emptyMap())
-        assertEquals(DriverType.SIMULATED, c.type)
+        assertEquals(DriverType.MQTT, c.type)
+        for (v in listOf("simulated", "simule", " Simulated ")) assertEquals(DriverType.SIMULATED, ConfigDriver.fromEnvironment(mapOf("THERMOBOX_DRIVER" to v)).type)
         assertEquals("tcp://localhost:1883", c.mqttUrl)
         assertNull(c.mqttUser)
     }
