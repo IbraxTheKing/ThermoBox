@@ -26,7 +26,8 @@ object SecurityReview {
         if (exposed && registration.mode == RegistrationMode.PUBLIC) add("Anyone can create an account (without access to any room). THERMOBOX_REGISTRATION_MODE=invitation, admin or disabled closes it.")
         if (driver.type == ConfigDriver.DriverType.MQTT) {
             val host = driver.mqttUrl.substringAfter("://").substringBefore('/').let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }
-            if (driver.mqttUser == null) add("The MQTT broker is used without an account: if it accepts anyone, anyone on its network can send false temperatures.")
+            // A broker of this machine, for a server of this machine: development
+            if (driver.mqttUser == null && (exposed || !local(host.trim('[', ']')))) add("The MQTT broker is used without an account: if it accepts anyone, anyone on its network can send false temperatures.")
             if (!driver.encrypted && !local(host.trim('[', ']'))) add("MQTT is not encrypted (${driver.mqttUrl}): ssl://host:8883 encrypts it.")
         }
     }

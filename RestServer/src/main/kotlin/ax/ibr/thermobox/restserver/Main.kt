@@ -139,6 +139,7 @@ private fun start() {
     if (tls.httpEnabled) println("  - http://$host:$port (not encrypted)")
     https.describe()?.let { println("  - $it") }
     val warnings = SecurityReview.warnings(tls, cors, registration, driver)
+    if (driver.type == ConfigDriver.DriverType.SIMULATED) println("ThermoBox: TEST MODE, the devices are simulated and their temperatures invented (THERMOBOX_DRIVER=simulated). Real devices: THERMOBOX_DRIVER=mqtt")
     warnings.forEach { println("[ThermoBox security] $it") }
     if (warnings.isNotEmpty()) println("[ThermoBox security] In production: ${SecurityReview.GUIDE}")
 }

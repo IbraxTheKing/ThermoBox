@@ -70,6 +70,14 @@ expect 200 "$(code GET "$HTTP/health")" "health"
 expect 200 "$(code GET "$HTTP/health/live")" "live"
 expect 200 "$(code GET "$HTTP/api/server")" "the old API"
 
+grep -q 'TEST MODE' "$LOG" || fail "simulated devices, and nothing says it"
+
+echo "== real devices by default"
+start "$HTTP" THERMOBOX_DRIVER=
+expect 503 "$(code GET "$HTTP/health")" "no broker here, and it is said"
+[ "$(jq -r .components.mqtt "$DATA/out")" = DOWN ] || fail "mqtt"
+expect 200 "$(code GET "$HTTP/health/ready")" "the clients are served all the same"
+
 echo "== HTTPS required"
 start "$HTTPS" THERMOBOX_HTTPS_REQUIRED=true
 curl -s -m 2 "$HTTP/health/live" && fail "HTTP answers"

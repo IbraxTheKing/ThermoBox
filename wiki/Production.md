@@ -20,7 +20,8 @@ docker compose exec rest cat /var/lib/thermobox/first-admin-password.txt
 
 - `--origin` : l'adresse de votre client web ;
 - `--host` : les noms et adresses de cette machine, pour les certificats ;
-- `--mqtt` : avec le broker, pour de vrais boîtiers.
+- `--test` : mode de test, des boîtiers simulés et des températures inventées, pour essayer l'installation. Sans lui, le serveur
+  écoute de vrais boîtiers, avec son broker.
 
 Le script crée `.env` (les réglages) et `secrets/` (les mots de passe et les clés). Relancé, il ne remplace rien : il
 ajoute ce qui manque et renouvelle le certificat du broker avant sa fin.

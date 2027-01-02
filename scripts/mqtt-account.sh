@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 umask 077
 FILE=secrets/mqtt/passwords
 IMAGE=eclipse-mosquitto:2.0
-[ -d secrets/mqtt ] || { echo "First: sh scripts/init-production.sh --mqtt" >&2; exit 1; }
+[ -d secrets/mqtt ] || { echo "First: sh scripts/init-production.sh" >&2; exit 1; }
 [ -f $FILE ] || : > $FILE
 
 # $1: name, $2: password. Hashed by mosquitto_passwd (the one of the machine, or of the image), which

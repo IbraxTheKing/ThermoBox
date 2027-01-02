@@ -5,14 +5,18 @@ choisit son pilote avec `THERMOBOX_DRIVER` :
 
 | Valeur | Effet |
 |---|---|
-| `simulated` (défaut) | Boîtiers simulés : des mesures plausibles, pour essayer sans matériel |
-| `mqtt` | Vrais boîtiers, par le broker `THERMOBOX_MQTT_URL` |
+| `mqtt` (défaut depuis la 27.1.1) | Vrais boîtiers, par le broker `THERMOBOX_MQTT_URL` |
+| `simulated` | **Mode de test** : des boîtiers simulés, des températures **inventées** |
+
+Le mode de test se demande toujours : `sh scripts/init-env.sh --test` (développement) ou `sh scripts/init-production.sh --test` (essayer une
+installation de production), ou la variable seule sans Docker. Le serveur l'annonce au démarrage (« TEST MODE »). Ses mesures
+restent dans la base : pour passer à de vrais boîtiers, repartez d'une base vide.
 
 ## Broker
 
 - **Production** : `docker-compose.prod.yml` ajoute un Mosquitto en TLS, avec un compte par boîtier (ci-dessous).
-- **Développement** : `docker compose --profile mqtt up -d` ajoute un Mosquitto (`docker/mosquitto/mosquitto.conf`),
-  sur `localhost:1883`. **Il n'est pas sécurisé** : sans compte ni chiffrement, n'importe qui sur le réseau peut envoyer de
+- **Développement** : `docker-compose.yml` ajoute un Mosquitto (`docker/mosquitto/mosquitto.conf`),
+  sur `localhost:1883` (`MQTT_BIND=0.0.0.0` pour des boîtiers du réseau). **Il n'est pas sécurisé** : sans compte ni chiffrement, n'importe qui sur le réseau peut envoyer de
   fausses températures et changer les consignes. Ne l'utilisez pas pour une vraie installation.
 - Un broker existant : `THERMOBOX_MQTT_URL=tcp://hôte:1883`, ou `ssl://hôte:8883` en TLS, avec
   `THERMOBOX_MQTT_USER` / `THERMOBOX_MQTT_PASSWORD` s'il demande des identifiants, et `THERMOBOX_MQTT_CA` (fichier PEM) si son
@@ -21,7 +25,7 @@ choisit son pilote avec `THERMOBOX_DRIVER` :
 ## Production : un compte par boîtier
 
 ```bash
-sh scripts/init-production.sh --mqtt --host thermobox.lan,192.168.1.20
+sh scripts/init-production.sh --host thermobox.lan,192.168.1.20
 docker compose up -d
 ```
 

@@ -2,7 +2,7 @@
 # Not added to docker-compose.yml (development): it replaces it, with the same volumes, so an
 # installation moves from one to the other with its data.
 #
-#   sh scripts/init-production.sh            -> .env and secrets/ (or: --mqtt, for real boxes)
+#   sh scripts/init-production.sh            -> .env and secrets/ (--test: simulated boxes)
 #   docker compose up -d                     -> COMPOSE_FILE in .env names this file
 #
 # Guide: wiki/Production.md. Behind a reverse proxy: compose.proxy.yml.
@@ -86,7 +86,7 @@ services:
       THERMOBOX_PROVISIONAL_PASSWORD_DAYS: ${THERMOBOX_PROVISIONAL_PASSWORD_DAYS:-7}
       THERMOBOX_UPDATE_CHANNEL: ${THERMOBOX_UPDATE_CHANNEL:-stable}
       THERMOBOX_UPDATE_CHECK: ${THERMOBOX_UPDATE_CHECK:-true}
-      THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-simulated}
+      THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-mqtt}
       THERMOBOX_MQTT_URL: ${THERMOBOX_MQTT_URL:-ssl://mosquitto:8883}
       THERMOBOX_MQTT_USER: ${THERMOBOX_MQTT_USER:-thermobox-server}
       THERMOBOX_MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
@@ -108,7 +108,7 @@ services:
     # Health check: the one of the image (docker/rest/healthcheck.sh), in HTTPS here
     logging: *logging
 
-  # Real boxes: COMPOSE_PROFILES=mqtt and THERMOBOX_DRIVER=mqtt in .env
+  # COMPOSE_PROFILES=mqtt in .env (default); without it in test mode, or with a broker of yours
   mosquitto:
     profiles: ["mqtt"]
     image: eclipse-mosquitto:2.0

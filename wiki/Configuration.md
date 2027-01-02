@@ -22,7 +22,7 @@ une variable donnée des deux façons arrête le démarrage. Pour : `THERMOBOX_D
 | `THERMOBOX_DB_ACCESS` | `jdbc` | `jdbc` (SQL direct, défaut depuis 26.12) ou `jpa` (EclipseLink, l'accès de 26.11) |
 | `THERMOBOX_JWT_SECRET` | *obligatoire* | Clé de signature des jetons, 32 caractères au moins |
 | `THERMOBOX_JWT_TTL_MINUTES` | `60` | Durée de vie d'un jeton |
-| `THERMOBOX_DRIVER` | `simulated` | `simulated` (boîtiers simulés) ou `mqtt` (vrais boîtiers) |
+| `THERMOBOX_DRIVER` | `mqtt` (`simulated` avant la 27.1.1) | `mqtt` (vrais boîtiers) ou `simulated` (mode de test : températures inventées) |
 | `THERMOBOX_MQTT_URL` | `tcp://localhost:1883` | Broker MQTT (`ssl://hôte:8883` pour TLS) |
 | `THERMOBOX_MQTT_USER` / `THERMOBOX_MQTT_PASSWORD` | *aucun* | Identifiants du broker, s'il en demande |
 | `THERMOBOX_MQTT_CA` | *autorités connues de Java* | Autorité (PEM) du certificat du broker, avec une URL `ssl://` |

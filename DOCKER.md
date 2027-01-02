@@ -8,8 +8,7 @@
 
 ```bash
 sh scripts/init-env.sh                              # crée .env avec des secrets aléatoires
-docker compose up -d --build                        # MySQL + REST
-docker compose --profile mqtt up -d --build         # + broker MQTT pour de vrais boîtiers
+docker compose up -d --build                        # MySQL + REST + broker MQTT (cette machine seulement)
 ```
 
 Sans `openssl` (Windows hors Git Bash/WSL) : copiez `.env.example` en `.env` et remplissez les mots de passe
@@ -55,7 +54,8 @@ docker/mosquitto/                mosquitto.conf (développement), mosquitto.prod
 - **Pas de datasource.** `PersistenceFactory` ouvre ses connexions avec `THERMOBOX_DB_URL/USER/PASSWORD`,
   en JDBC direct par défaut (`THERMOBOX_DB_ACCESS=jpa` pour revenir à EclipseLink, voir
   [Persistence](Persistence/README.md#jpa-ou-jdbc-thermobox_db_access)).
-- **MQTT.** `THERMOBOX_DRIVER=simulated` (défaut) simule les boîtiers ; avec `mqtt`, le serveur se connecte à
+- **MQTT.** `THERMOBOX_DRIVER=simulated` est le mode de test (`sh scripts/init-env.sh --test`) : des boîtiers et des
+  températures inventés. Avec `mqtt` (défaut depuis la 27.1.1), le serveur se connecte à
   `THERMOBOX_MQTT_URL` (le service `mosquitto` du profil `mqtt`, ou votre broker).
 - **Schéma.** Créé et mis à jour au démarrage par les migrations Flyway (voir
   [Persistence](Persistence/README.md#migration-et-resourcesdbmigration--le-schéma)) : rien à faire à la

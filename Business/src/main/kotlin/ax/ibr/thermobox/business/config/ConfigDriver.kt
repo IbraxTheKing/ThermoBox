@@ -5,8 +5,8 @@ import java.nio.file.Path
 
 /**
  * Where measures come from, from the environment:
- * - `THERMOBOX_DRIVER`: `simulated` (default, fake devices) or `mqtt` (`simule`, the former
- *   value, is still accepted)
+ * - `THERMOBOX_DRIVER`: `mqtt` (default since 27.1.1, real devices) or `simulated` (test mode: fake
+ *   devices, invented temperatures; `simule`, the former value, is still accepted)
  * - `THERMOBOX_MQTT_URL` : broker, `tcp://localhost:1883` by default (`ssl://…` for TLS)
  * - `THERMOBOX_MQTT_USER` / `THERMOBOX_MQTT_PASSWORD` : optional broker credentials
  * - `THERMOBOX_MQTT_CA` : the authority (PEM) of the broker's certificate, when it is not a public
@@ -15,7 +15,7 @@ import java.nio.file.Path
  * An unknown value stops the server at startup rather than silently falling back to fake data.
  */
 data class ConfigDriver(
-    val type: DriverType = DriverType.SIMULATED,
+    val type: DriverType = DriverType.MQTT,
     val mqttUrl: String = MQTT_URL,
     val mqttUser: String? = null,
     val mqttPassword: String? = null,
@@ -43,9 +43,10 @@ data class ConfigDriver(
         fun fromEnvironment(env: Map<String, String> = ServerEnvironment.variables): ConfigDriver {
             fun v(name: String) = env[name]?.trim()?.takeIf { it.isNotEmpty() }
             val type = when (v("THERMOBOX_DRIVER")?.lowercase()) {
-                null, "simule", "simulé", "simulated", "simulation" -> DriverType.SIMULATED
-                "mqtt" -> DriverType.MQTT
-                else -> throw IllegalArgumentException("Invalid THERMOBOX_DRIVER: ${v("THERMOBOX_DRIVER")} (simulated or mqtt)")
+                // Never invented temperatures without someone asking for them
+                null, "mqtt" -> DriverType.MQTT
+                "simule", "simulé", "simulated", "simulation" -> DriverType.SIMULATED
+                else -> throw IllegalArgumentException("Invalid THERMOBOX_DRIVER: ${v("THERMOBOX_DRIVER")} (mqtt, or simulated to test without devices)")
             }
             return ConfigDriver(
                 type = type,

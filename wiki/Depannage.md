@@ -14,7 +14,8 @@
 | Un compte ne peut rien faire, `403 password_change_required` | Son mot de passe est provisoire : il doit le changer (le client le propose à la connexion). |
 | La connexion répond `401 provisional_expired` | Le mot de passe provisoire a expiré : un ADMIN en donne un nouveau. |
 | Un nouvel utilisateur ne voit aucune salle | Un compte créé n'a accès à rien tant qu'un ADMIN ne lui en donne pas ([Accès et groupes](Acces-et-groupes)). |
-| Aucune mesure n'arrive des boîtiers | `THERMOBOX_DRIVER=mqtt` ? Le broker de `THERMOBOX_MQTT_URL` répond-il ? Les mesures hors limites du serveur sont ignorées ([Boîtiers MQTT](Boitiers-MQTT)). |
+| Après la mise à jour en 27.1.1, plus de mesures, « broker … not reachable » | Le serveur simulait ses boîtiers parce que `THERMOBOX_DRIVER` n'était pas réglé ; le défaut est maintenant `mqtt`. Pour continuer à tester : `THERMOBOX_DRIVER=simulated`. |
+| Aucune mesure n'arrive des boîtiers | Le broker de `THERMOBOX_MQTT_URL` répond-il ? Les mesures hors limites du serveur sont ignorées ([Boîtiers MQTT](Boitiers-MQTT)). |
 | Les secrets des alertes ne marchent plus après un déménagement | `secrets.key` du dossier de données n'a pas suivi : copiez-la, ou saisissez les secrets de nouveau. |
 | Retour à une version précédente impossible | La base a été migrée par la version récente : restaurez la sauvegarde faite avant la mise à jour ([Sauvegardes et restauration](Sauvegardes-et-restauration)). |
 

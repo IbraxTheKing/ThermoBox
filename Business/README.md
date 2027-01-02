@@ -140,7 +140,7 @@ Les autres réglages du dossier de données (style d'affichage, logo) sont gér�
   minute, chaque boîtier de la base mesure une température qui tend vers la consigne de sa salle
   (`io/simulation/SimulatedClimate`) ; toutes les deux minutes, un « nouveau boîtier » s'annonce, non
   rattaché.
-- `config/ConfigDriver` : `THERMOBOX_DRIVER` (`simulated` par défaut, ou `mqtt`), `THERMOBOX_MQTT_URL`,
+- `config/ConfigDriver` : `THERMOBOX_DRIVER` (`mqtt` par défaut, ou `simulated` pour tester), `THERMOBOX_MQTT_URL`,
   `THERMOBOX_MQTT_USER`, `THERMOBOX_MQTT_PASSWORD`. Une valeur inconnue arrête le démarrage.
 
 Écrire un nouveau pilote : [io/README.md](src/main/kotlin/ax/ibr/thermobox/business/io/README.md).

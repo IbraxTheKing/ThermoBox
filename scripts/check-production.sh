@@ -19,16 +19,22 @@ ok() { echo "  ok: $1"; }
 code() { curl -sk -m 15 -o out -w '%{http_code}' "$@"; }
 
 echo "== from a development .env"
-sh scripts/init-env.sh
+# The test mode is asked for, never the default
+sh scripts/init-production.sh --test --origin https://client.example.com >/dev/null
+[ "$(grep -E '^(THERMOBOX_DRIVER|COMPOSE_PROFILES)=' .env | sort | tr '\n' ' ')" = "COMPOSE_PROFILES= THERMOBOX_DRIVER=simulated " ] || fail "--test"
+docker compose config --services | grep -q mosquitto && fail "a broker in test mode"
+rm -rf .env secrets
+sh scripts/init-env.sh --test
 DB_PASSWORD=$(sed -n 's/^MYSQL_PASSWORD=//p' .env)
-sh scripts/init-production.sh --mqtt --origin https://client.example.com --host localhost,127.0.0.1
+sh scripts/init-production.sh --origin https://client.example.com --host localhost,127.0.0.1
 [ "$(cat secrets/mysql_password)" = "$DB_PASSWORD" ] || fail "the password of the database was not kept"
 [ "$(stat -c %a secrets)" = 700 ] && [ "$(stat -c %a secrets/mqtt-ca/ca.key)" = 600 ] || fail "secrets/ can be read by others"
 for f in .env .env.before-production secrets/x backups/x; do git -C "$REPO" check-ignore -q $f || fail "$f can be committed"; done
 sed -i 's#^THERMOBOX_IMAGE=.*#THERMOBOX_IMAGE=thermobox/rest:local#' .env
 docker compose config > config.txt
 for s in secrets/mysql_password secrets/mysql_root_password secrets/jwt_secret secrets/mqtt_password; do grep -qF "$(cat $s)" config.txt && fail "$s is in the configuration"; done
-ok "secrets apart"
+[ "$(docker compose config --format json | jq -r .services.rest.environment.THERMOBOX_DRIVER)" = mqtt ] || fail "the boxes are simulated in production"
+ok "secrets apart, real boxes"
 sh scripts/mqtt-account.sh add 1 > box1; sh scripts/mqtt-account.sh add 2 > box2
 docker compose up -d --wait --wait-timeout 240 || fail "it does not start"
 ok "started, every health check passes"

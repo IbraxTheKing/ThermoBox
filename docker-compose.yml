@@ -3,8 +3,8 @@
 #
 # The interface is the Angular client (Thermobox-Ng-Client), deployed on its own.
 #
-#   docker compose up -d --build                     -> MySQL + REST
-#   docker compose --profile mqtt up -d              -> + Mosquitto        (port 1883)
+#   sh scripts/init-env.sh && docker compose up -d --build          -> MySQL + REST + Mosquitto (port 1883)
+#   sh scripts/init-env.sh --test && docker compose up -d --build   -> MySQL + REST, simulated devices
 #
 # The secrets come from the .env file (created by scripts/init-env.sh, see .env.example).
 
@@ -34,8 +34,8 @@ x-app-env: &app-env
   THERMOBOX_UPDATE_CHANNEL: ${THERMOBOX_UPDATE_CHANNEL:-stable}
   THERMOBOX_UPDATE_CHECK: ${THERMOBOX_UPDATE_CHECK:-true}
   THERMOBOX_GITHUB_TOKEN: ${THERMOBOX_GITHUB_TOKEN:-}
-  # Devices: simulated (default) or mqtt (with the mqtt profile, or an external broker)
-  THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-simulated}
+  # Devices: mqtt (default: with the mqtt profile, or an external broker), or simulated (test mode)
+  THERMOBOX_DRIVER: ${THERMOBOX_DRIVER:-mqtt}
   THERMOBOX_MQTT_URL: ${THERMOBOX_MQTT_URL:-tcp://mosquitto:1883}
   THERMOBOX_MQTT_USER: ${THERMOBOX_MQTT_USER:-}
   THERMOBOX_MQTT_PASSWORD: ${THERMOBOX_MQTT_PASSWORD:-}
@@ -124,7 +124,7 @@ services:
     # Health check: the one of the image (docker/rest/healthcheck.sh)
     logging: *logging
 
-  # Optional, NOT SECURE (anyone may publish): broker to develop with real devices, with THERMOBOX_DRIVER=mqtt in .env
+  # Optional, NOT SECURE (anyone may publish): broker to develop with real devices, with COMPOSE_PROFILES=mqtt in .env
   # (THERMOBOX_MQTT_URL points to this service by default).
   mosquitto:
     profiles: ["mqtt"]
@@ -134,7 +134,7 @@ services:
       - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto_data:/mosquitto/data
     ports:
-      - "${MQTT_PORT:-1883}:1883"
+      - "${MQTT_BIND:-0.0.0.0}:${MQTT_PORT:-1883}:1883"
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -t '$$SYS/#' -C 1 -i healthcheck -W 3"]
       interval: 15s

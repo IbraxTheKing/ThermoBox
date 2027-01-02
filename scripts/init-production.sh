@@ -2,9 +2,9 @@
 # Prepares a production ThermoBox (docker-compose.prod.yml): .env, and in secrets/ the passwords, the
 # keys and the certificate of the MQTT broker.
 #
-#   sh scripts/init-production.sh [--mqtt] [--origin https://client.example.com] [--host name,address…]
+#   sh scripts/init-production.sh [--test] [--origin https://client.example.com] [--host name,address…]
 #
-# --mqtt    with the broker, for real boxes
+# --test    test mode: simulated boxes, invented temperatures, no broker. To try an installation
 # --origin  address of the web client (THERMOBOX_CORS_ALLOWED_ORIGINS)
 # --host    names and addresses of this machine, for the certificates: thermobox.lan,192.168.1.20
 #
@@ -16,10 +16,10 @@ cd "$(dirname "$0")/.."
 umask 077
 command -v openssl >/dev/null 2>&1 || { echo "openssl is required." >&2; exit 1; }
 
-MQTT= ; ORIGIN= ; HOSTS=
+TEST= ; ORIGIN= ; HOSTS=
 while [ $# -gt 0 ]; do
     case $1 in
-        --mqtt) MQTT=1 ;;
+        --test) TEST=1 ;;
         --origin) shift; ORIGIN=${1:?--origin: an address} ;;
         --host) shift; HOSTS=${1:?--host: names} ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -44,8 +44,8 @@ if [ ! -f .env ]; then
         # What was set before, except what makes the difference between the two
         sed -n 's/^\([A-Z][A-Z0-9_]*\)=..*$/\1/p' "$OLD" | while read -r k; do
             case $k in
-                COMPOSE_FILE|COMPOSE_PROFILES|THERMOBOX_REGISTRATION_MODE|THERMOBOX_IMAGE|THERMOBOX_VERSION|MYSQL_PASSWORD|MYSQL_ROOT_PASSWORD|THERMOBOX_JWT_SECRET) ;;
-                THERMOBOX_MQTT_*|MQTT_PORT|MYSQL_PORT|REST_PORT|THERMOBOX_ADMIN_PASSWORD|THERMOBOX_HTTPS) ;;
+                COMPOSE_FILE|COMPOSE_PROFILES|THERMOBOX_REGISTRATION_MODE|THERMOBOX_DRIVER|THERMOBOX_IMAGE|THERMOBOX_VERSION|MYSQL_PASSWORD|MYSQL_ROOT_PASSWORD|THERMOBOX_JWT_SECRET) ;;
+                THERMOBOX_MQTT_*|MQTT_PORT|MQTT_BIND|MYSQL_PORT|REST_PORT|THERMOBOX_ADMIN_PASSWORD|THERMOBOX_HTTPS) ;;
                 *) put "$k" "$(value "$OLD" "$k")" ;;
             esac
         done
@@ -53,7 +53,10 @@ if [ ! -f .env ]; then
 fi
 [ -z "$ORIGIN" ] || put THERMOBOX_CORS_ALLOWED_ORIGINS "$ORIGIN"
 [ -z "$HOSTS" ] || { put TLS_HOSTNAMES "$HOSTS"; put MQTT_HOSTNAMES "$HOSTS"; }
-[ -z "$MQTT" ] || { put COMPOSE_PROFILES mqtt; put THERMOBOX_DRIVER mqtt; }
+[ -z "$TEST" ] || { put COMPOSE_PROFILES ""; put THERMOBOX_DRIVER simulated; }
+if [ -n "$OLD" ] && [ -z "$TEST" ] && grep -q '^THERMOBOX_DRIVER=simul' "$OLD"; then
+    echo "The former installation simulated its boxes: this one listens to real ones. The invented measurements are still in the database."
+fi
 
 # secrets/ lets nobody in but its owner; the files inside can be read by anyone who is given them, that is
 # the containers they are mounted in, whose users (10001, 1883, 999) are not yours.
@@ -107,4 +110,5 @@ fi
 
 echo "Ready: .env and secrets/. Keep a copy of both, encrypted, apart from this machine."
 [ -n "$(value .env THERMOBOX_CORS_ALLOWED_ORIGINS)" ] || echo "To fill in .env: THERMOBOX_CORS_ALLOWED_ORIGINS, the address of your web client."
+[ "$(value .env THERMOBOX_DRIVER)" != simulated ] || echo "TEST MODE: the temperatures will be invented."
 echo "Then: docker compose up -d"
