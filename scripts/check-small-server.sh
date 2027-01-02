@@ -42,7 +42,7 @@ measure() { # name, compose files…
   docker run -d --name tb-small-rest --cpus 0.5 --memory "$(jq -r .services.rest.mem_limit <<<"$conf")" --network host \
     -v "$PWD/deploy:/app:ro" -v "$PWD/docker/rest/small.jvmopts:/opts/small.jvmopts:ro" -v "$WORK/$name:/var/lib/thermobox" ${arenas:+-e MALLOC_ARENA_MAX=$arenas} \
     -e THERMOBOX_DB_URL -e THERMOBOX_DB_USER -e THERMOBOX_DB_PASSWORD -e THERMOBOX_DATA_DIR=/var/lib/thermobox -e THERMOBOX_HTTP_PORT=18081 -e THERMOBOX_HTTP_HOST=127.0.0.1 \
-    -e THERMOBOX_DB_POOL_SIZE="$(jq -r .services.rest.environment.THERMOBOX_DB_POOL_SIZE <<<"$conf")" -e THERMOBOX_JWT_SECRET=ci-only-secret-of-at-least-thirty-two-bytes -e THERMOBOX_UPDATE_CHECK=false \
+    -e THERMOBOX_DB_POOL_SIZE="$(jq -r .services.rest.environment.THERMOBOX_DB_POOL_SIZE <<<"$conf")" -e THERMOBOX_JWT_SECRET=ci-only-secret-of-at-least-thirty-two-bytes -e THERMOBOX_UPDATE_CHECK=false -e THERMOBOX_DRIVER=simulated \
     $JRE sh -c "exec java ${opts//\/app\/small.jvmopts//opts/small.jvmopts} -jar /app/RestServer.jar" >/dev/null
   local first second; first=$(up)
   docker stop -t 90 tb-small-rest >/dev/null; docker start tb-small-rest >/dev/null; second=$(up)

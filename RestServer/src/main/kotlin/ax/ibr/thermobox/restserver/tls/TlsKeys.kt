@@ -10,6 +10,8 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.SecureRandom
+import java.security.Signature
+import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
@@ -45,11 +47,41 @@ object TlsKeys {
         else -> selfSigned(config.dataDirectory.resolve("tls"), defaultNames(config))
     }
 
+    /**
+     * A certificate that could not serve: its key is another one's, or ([dates]) it is expired or not
+     * valid yet. Jetty would start all the same, and every client would be refused.
+     * @throws IllegalArgumentException
+     */
+    fun check(keys: Loaded, dates: Boolean, now: Instant = Instant.now()) {
+        val alias = keys.keyStore.aliases().toList().first { keys.keyStore.isKeyEntry(it) }
+        val private = keys.keyStore.getKey(alias, keys.password.toCharArray()) as PrivateKey
+        val public = keys.certificate.publicKey
+        val algorithm = when (private.algorithm) {
+            "RSA" -> "SHA256withRSA"
+            "EC" -> "SHA256withECDSA"
+            else -> private.algorithm // Ed25519 signs under its own name
+        }
+        val probe = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val matches = runCatching {
+            val signature = Signature.getInstance(algorithm).apply { initSign(private); update(probe) }.sign()
+            Signature.getInstance(algorithm).apply { initVerify(public); update(probe) }.verify(signature)
+        }.getOrDefault(false)
+        require(matches) { "${keys.source}: the private key is not the one of this certificate" }
+        if (!dates) return
+        val from = keys.certificate.notBefore.toInstant()
+        val until = keys.certificate.notAfter.toInstant()
+        require(!now.isAfter(until)) { "${keys.source}: the certificate expired on $until" }
+        require(!now.isBefore(from)) { "${keys.source}: the certificate is only valid from $from" }
+    }
+
     // ------------------------------------------------------------------ PEM
 
     fun pem(certFile: Path, keyFile: Path): Loaded {
-        val chain = CertificateFactory.getInstance("X.509").generateCertificates(Files.newInputStream(certFile).buffered())
-            .map { it as X509Certificate }
+        val chain = try {
+            Files.newInputStream(certFile).buffered().use { CertificateFactory.getInstance("X.509").generateCertificates(it) }.map { it as X509Certificate }
+        } catch (e: CertificateException) {
+            throw IllegalArgumentException("$certFile: not a certificate (PEM « BEGIN CERTIFICATE »)", e)
+        }
         require(chain.isNotEmpty()) { "$certFile: no certificate (PEM « BEGIN CERTIFICATE »)" }
         val key = privateKey(Files.readString(keyFile), keyFile)
         val password = randomPassword()
@@ -101,7 +133,12 @@ object TlsKeys {
 
     fun pkcs12(file: Path, password: String): Loaded {
         val ks = KeyStore.getInstance("PKCS12")
-        Files.newInputStream(file).use { ks.load(it, password.toCharArray()) }
+        val bytes = Files.readAllBytes(file)
+        try {
+            ks.load(bytes.inputStream(), password.toCharArray())
+        } catch (e: Exception) {
+            throw IllegalArgumentException("$file: not a PKCS#12 keystore, or a wrong password", e)
+        }
         val alias = ks.aliases().toList().firstOrNull { ks.isKeyEntry(it) } ?: throw IllegalArgumentException("$file: no private key in the keystore")
         // Only the entry of the key: Jetty picks the first key it finds
         val out = KeyStore.getInstance("PKCS12").apply {

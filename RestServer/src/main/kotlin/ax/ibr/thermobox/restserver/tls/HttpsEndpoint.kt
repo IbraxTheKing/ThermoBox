@@ -1,5 +1,7 @@
 package ax.ibr.thermobox.restserver.tls
 
+import ax.ibr.thermobox.business.security.SecurityLog
+import ax.ibr.thermobox.restserver.health.Health
 import org.eclipse.jetty.server.HttpConfiguration
 import org.eclipse.jetty.server.HttpConnectionFactory
 import org.eclipse.jetty.server.SecureRequestCustomizer
@@ -7,9 +9,14 @@ import org.eclipse.jetty.server.Server
 import org.eclipse.jetty.server.ServerConnector
 import org.eclipse.jetty.server.SslConnectionFactory
 import org.eclipse.jetty.util.ssl.SslContextFactory
+import java.net.BindException
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.time.Duration
+import java.time.Instant
 import java.util.Properties
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -31,7 +38,14 @@ data class HttpsStatus(
     val fingerprint: String?,
     val validUntil: String?,
     val names: List<String>,
+    /** HTTP answers too. */
+    val httpEnabled: Boolean = true,
+    /** The server does not start without HTTPS. */
+    val required: Boolean = false,
 )
+
+/** HTTPS is required and cannot run: the server must not start. */
+class HttpsRequiredException(message: String, cause: Throwable) : Exception(message, cause)
 
 /**
  * The API in HTTPS, on a port of its own beside HTTP: the same server answers both, nothing is
@@ -39,8 +53,9 @@ data class HttpsStatus(
  * restart (kept in `tls/https.properties` of the data folder), unless THERMOBOX_HTTPS decides.
  * While it is off it costs nothing: no thread, no key.
  *
- * HTTPS that cannot start (port taken, certificate unreadable) never stops the server: HTTP
- * answers and [status] says why.
+ * HTTPS that cannot start (port taken, certificate unreadable) does not stop the server: HTTP
+ * answers and [status] says why. Unless it is required (THERMOBOX_HTTPS_REQUIRED, or no HTTP): it is
+ * then set up before anything answers ([prepare]), and the server does not start without it.
  *
  * A certificate given as files is read again once an hour when it changed: a renewal (Let's
  * Encrypt every 60 to 90 days) is taken without a restart.
@@ -50,6 +65,9 @@ class HttpsEndpoint(private val config: TlsConfig) {
     private class Running(val connector: ServerConnector, val keys: TlsKeys.Loaded, val stopWatching: () -> Unit) {
         @Volatile var current: TlsKeys.Loaded = keys
     }
+
+    /** HTTPS or nothing. */
+    val required: Boolean get() = config.required
 
     private val file: Path get() = config.dataDirectory.resolve("tls").resolve("https.properties")
     private var server: Server? = null
@@ -70,7 +88,36 @@ class HttpsEndpoint(private val config: TlsConfig) {
             enabled = wanted(), running = running != null, locked = config.https != null, port = config.publicPort, error = error,
             selfSigned = keys?.selfSigned, fingerprint = keys?.fingerprint, validUntil = keys?.certificate?.notAfter?.toInstant()?.toString(),
             names = keys?.let { SelfSignedCertificate.namesOf(it.certificate).sorted() } ?: emptyList(),
+            httpEnabled = config.httpEnabled, required = config.required,
         )
+    }
+
+    /** Down only when it is required: a server meant to answer in HTTP too is not stopped by it. */
+    fun health(): Health = when {
+        running?.connector?.isRunning == true -> Health.UP
+        config.required -> Health.DOWN
+        else -> Health.OFF
+    }
+
+    /**
+     * When HTTPS is required: the certificate read and checked, the port taken, on a [server] that
+     * is not started yet and answers nobody. It answers in HTTPS once started.
+     * @throws HttpsRequiredException the server must not start
+     */
+    @Synchronized
+    fun prepare(server: Server) {
+        check(config.required)
+        this.server = server
+        try {
+            open()
+        } catch (e: Exception) {
+            throw HttpsRequiredException("HTTPS is required and cannot start on port ${config.httpsPort}: $error", e)
+        }
+    }
+
+    /** One line for the log: the port, the certificate and its fingerprint. */
+    fun describe(): String? = running?.let {
+        "https://${config.host}:${config.httpsPort} (certificate: ${it.current.source}, until ${it.current.certificate.notAfter.toInstant()}, SHA-256 ${it.current.fingerprint})"
     }
 
     /** [server] (started) also answers in HTTPS when it is wanted. */
@@ -80,9 +127,8 @@ class HttpsEndpoint(private val config: TlsConfig) {
         if (!wanted()) return
         try {
             open()
-            println("ThermoBox: HTTPS on port ${config.httpsPort} (certificate: ${running?.keys?.source}, SHA-256 ${running?.keys?.fingerprint})")
         } catch (e: Exception) {
-            System.err.println("ThermoBox: no HTTPS, HTTP only: $error")
+            SecurityLog.warn("HTTPS", "it cannot start, the server only answers in HTTP: $error. THERMOBOX_HTTPS_REQUIRED=true stops the server instead")
         }
     }
 
@@ -121,6 +167,8 @@ class HttpsEndpoint(private val config: TlsConfig) {
         var connector: ServerConnector? = null
         try {
             val keys = TlsKeys.load(config)
+            TlsKeys.check(keys, dates = config.required)
+            warnBeforeEnd(keys)
             val ssl = SslContextFactory.Server().apply {
                 use(keys)
                 // Old protocols off (TLS 1.2 and 1.3 only)
@@ -138,15 +186,18 @@ class HttpsEndpoint(private val config: TlsConfig) {
                 port = config.httpsPort
             }
             connector = c
+            // A certificate or a key Java cannot use is found here, before the port
+            ssl.start()
             server.addConnector(c)
-            c.start()
+            // A server not started yet starts its connectors itself: only the port is taken now
+            if (server.isStarted) c.start() else c.open()
             lateinit var r: Running
             r = Running(c, keys, watch(keys, ssl) { r.current = it })
             running = r
             error = null
         } catch (e: Exception) {
             connector?.let { c -> runCatching { c.stop() }; server.removeConnector(c) }
-            error = (generateSequence<Throwable>(e) { it.cause }.firstNotNullOfOrNull { t -> t.message?.takeIf { it.isNotBlank() } } ?: e.javaClass.simpleName).take(300)
+            error = reason(e).take(300)
             throw e
         }
     }
@@ -164,6 +215,24 @@ class HttpsEndpoint(private val config: TlsConfig) {
         }, "https-close").apply { isDaemon = true }.start()
     }
 
+    /** What to tell the administrator: some exceptions only hold a file name. */
+    private fun reason(e: Throwable): String {
+        val causes = generateSequence(e) { it.cause }.take(10).toList()
+        causes.firstNotNullOfOrNull { it as? NoSuchFileException }?.let { return "the file ${it.file} does not exist" }
+        causes.firstNotNullOfOrNull { it as? AccessDeniedException }?.let { return "the file ${it.file} cannot be read by the user of the server" }
+        if (causes.any { it is BindException }) return "the port ${config.httpsPort} of ${config.host} cannot be used (${causes.first { it is BindException }.message})"
+        return causes.firstNotNullOfOrNull { t -> t.message?.takeIf { it.isNotBlank() } } ?: e.javaClass.simpleName
+    }
+
+    /** A certificate given as files is not renewed by the server: said from 14 days before its end. */
+    private fun warnBeforeEnd(keys: TlsKeys.Loaded) {
+        if (keys.selfSigned) return
+        val end = keys.certificate.notAfter.toInstant()
+        val left = Duration.between(Instant.now(), end)
+        if (left.isNegative) SecurityLog.warn("HTTPS", "the certificate ${keys.source} expired on $end: the clients refuse it")
+        else if (left < Duration.ofDays(14)) SecurityLog.warn("HTTPS", "the certificate ${keys.source} ends on $end: renew it")
+    }
+
     private fun SslContextFactory.Server.use(keys: TlsKeys.Loaded) {
         keyStore = keys.keyStore
         keyStorePassword = keys.password
@@ -175,20 +244,25 @@ class HttpsEndpoint(private val config: TlsConfig) {
         if (keys.watched.isEmpty()) return {}
         var seen = stamps(keys.watched)
         val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "thermobox-tls-reload").apply { isDaemon = true } }
+        var current = keys
         timer.scheduleWithFixedDelay({
             val now = stamps(keys.watched)
             if (now != seen) {
                 try {
                     val fresh = TlsKeys.load(config)
+                    // Never a worse one than the current one, which may still be valid
+                    TlsKeys.check(fresh, dates = true)
                     ssl.reload { (it as SslContextFactory.Server).use(fresh) }
                     onNew(fresh)
+                    current = fresh
                     seen = now
                     println("ThermoBox: HTTPS certificate reloaded (${fresh.source}, until ${fresh.certificate.notAfter})")
                 } catch (e: Exception) {
                     // A renewal half written: tried again at the next check
-                    System.err.println("ThermoBox: the new HTTPS certificate could not be read, the current one stays: ${e.message}")
+                    System.err.println("ThermoBox: the new HTTPS certificate could not be read, the current one stays: ${reason(e)}")
                 }
             }
+            runCatching { warnBeforeEnd(current) }
         }, 1, 1, TimeUnit.HOURS)
         return { timer.shutdownNow() }
     }

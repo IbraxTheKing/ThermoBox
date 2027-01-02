@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.security
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.common.entities.User
 import java.security.SecureRandom
 import java.time.Duration
@@ -27,7 +28,7 @@ object ProvisionalPasswords {
     private val random = SecureRandom()
 
     val defaultValidity: Duration = Duration.ofDays(
-        System.getenv("THERMOBOX_PROVISIONAL_PASSWORD_DAYS")?.toLongOrNull()?.coerceIn(1, 90) ?: 7
+        ServerEnvironment.variables["THERMOBOX_PROVISIONAL_PASSWORD_DAYS"]?.toLongOrNull()?.coerceIn(1, 90) ?: 7
     )
 
     /** A new password such as `k7Pm-Xq3t-R9wz`: letters of both cases and figures. */

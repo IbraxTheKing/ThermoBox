@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.restserver.discovery
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.restserver.branding.ServerName
 import java.net.Inet4Address
@@ -31,6 +32,8 @@ class NetworkAnnouncer(
     private val listensOn: String,
     private val name: () -> String? = { ServerName.instance.get() },
     private val version: String = BuildInfo.text,
+    /** [port] only speaks HTTPS: no HTTP on this server. */
+    private val httpsOnly: Boolean = false,
 ) {
     private class Card(val key: String, val network: NetworkInterface, val addresses: List<Inet4Address>, val channel: DatagramChannel) {
         var lastSent = 0L
@@ -47,7 +50,7 @@ class NetworkAnnouncer(
 
     fun start() {
         val here = listensOn == "localhost" || runCatching { InetAddress.getByName(listensOn).isLoopbackAddress }.getOrDefault(false)
-        if (here || System.getenv("THERMOBOX_DISCOVERY")?.trim()?.lowercase() in setOf("false", "0", "no", "off")) return
+        if (here || ServerEnvironment.variables["THERMOBOX_DISCOVERY"]?.trim()?.lowercase() in setOf("false", "0", "no", "off")) return
         thread = Thread(::run, "network-announcer").apply { isDaemon = true; start() }
     }
 
@@ -59,14 +62,14 @@ class NetworkAnnouncer(
     }
 
     fun describe(addresses: List<Inet4Address>): Announced {
-        val suffix = if (port == 8080) "" else " $port"
+        val suffix = if (port == (if (httpsOnly) 8443 else 8080)) "" else " $port"
         return Announced(
             instance = ServiceRecords.label("ThermoBox $machine$suffix"),
             // A name of its own: machine.local may already be announced by the system
             host = ServiceRecords.label("thermobox-" + machine.lowercase().replace(Regex("[^a-z0-9-]"), "-")),
             port = port,
             addresses = addresses,
-            text = linkedMapOf("name" to (name() ?: ""), "version" to version, "api" to "v2"),
+            text = linkedMapOf("name" to (name() ?: ""), "version" to version, "api" to "v2").also { if (httpsOnly) it["scheme"] = "https" },
         )
     }
 

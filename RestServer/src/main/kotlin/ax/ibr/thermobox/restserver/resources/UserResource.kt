@@ -6,7 +6,16 @@ import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.business.security.PasswordHasher
 import ax.ibr.thermobox.business.security.ProvisionalPasswords
 import ax.ibr.thermobox.restserver.dto.ProvisionalPasswordDto
+import ax.ibr.thermobox.business.registration.RegistrationMode
+import ax.ibr.thermobox.business.security.SecurityLog
 import ax.ibr.thermobox.common.entities.User
+import ax.ibr.thermobox.restserver.dto.RegistrationRequest
+import ax.ibr.thermobox.restserver.filters.ClientAddressFilter
+import ax.ibr.thermobox.restserver.security.IdentifiesCaller
+import ax.ibr.thermobox.restserver.security.JwtPrincipal
+import jakarta.ws.rs.container.ContainerRequestContext
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import ax.ibr.thermobox.restserver.dto.AccessDto
 import ax.ibr.thermobox.restserver.dto.AccessRequest
 import ax.ibr.thermobox.restserver.dto.UserDto
@@ -53,13 +62,57 @@ class UserResource {
         return service.getAll().map(UserDto::from)
     }
 
-    /** Public registration: the account is always created as VIEWER, whatever the body says. */
+    /**
+     * Registration: the account is always created as VIEWER, whatever the body says.
+     * {"username", "password", "invitation"?}. Who may: THERMOBOX_REGISTRATION_MODE ([RegistrationMode]), else 403
+     * with `"code"`: `registration_disabled`, `registration_admin` or `invitation_invalid`. An ADMIN
+     * signed in always may, without limit. Too many attempts: 429 `registration_limited`, with Retry-After.
+     *
+     * What does not depend on the name is refused first: a closed server does not say whether an
+     * account exists.
+     */
     @POST
     @PublicEndpoint
+    @IdentifiesCaller
     @Audited("user.create", target = "user")
-    fun add(user: User?): Response {
-        val username = user?.username?.trim().orEmpty()
-        val password = user?.password.orEmpty()
+    fun add(request: RegistrationRequest?, @Context security: SecurityContext, @Context context: ContainerRequestContext): Response {
+        if (security.userPrincipal is JwtPrincipal && security.isUserInRole("ADMIN")) return create(request)
+
+        val mode = BusinessFactory.getRegistrationConfig().mode
+        if (mode == RegistrationMode.DISABLED) return error(Response.Status.FORBIDDEN, "This server takes no registration", "registration_disabled")
+        if (mode == RegistrationMode.ADMIN) return error(Response.Status.FORBIDDEN, "Ask an administrator for an account", "registration_admin")
+
+        val address = ClientAddressFilter.address(context)
+        BusinessFactory.getRegistrationLimiter().attempt(address)?.let { wait ->
+            SecurityLog.warn("registrations refused", "too many from ${address?.hostAddress ?: "?"} or in all (THERMOBOX_REGISTRATION_MAX_…)", "${address?.hostAddress}")
+            return Response.status(Response.Status.TOO_MANY_REQUESTS).header("Retry-After", maxOf(1, wait.toSeconds()))
+                .entity(mapOf("error" to "Too many registrations. Please try again later.", "code" to "registration_limited")).build()
+        }
+        // Each one hashes a password (BCrypt, slow on purpose): a few at once, the others wait a little
+        if (!HASHING.tryAcquire(5, TimeUnit.SECONDS)) {
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE).header("Retry-After", 5)
+                .entity(mapOf("error" to "The server is busy. Please try again.", "code" to "busy")).build()
+        }
+        try {
+            if (mode != RegistrationMode.INVITATION) return create(request)
+            val invitations = BusinessFactory.getInvitations()
+            val invitation = invitations.take(request?.invitation)
+                ?: return error(Response.Status.FORBIDDEN, "This invitation is not valid, or no longer", "invitation_invalid")
+            var created = false
+            try {
+                return create(request).also { created = it.status == Response.Status.CREATED.statusCode }
+            } finally {
+                // A name already taken, a password refused: the invitation is not lost for it
+                if (!created) invitations.giveBack(invitation)
+            }
+        } finally {
+            HASHING.release()
+        }
+    }
+
+    private fun create(request: RegistrationRequest?): Response {
+        val username = request?.username?.trim().orEmpty()
+        val password = request?.password.orEmpty()
         if (username.isEmpty() || password.isEmpty()) {
             return error(Response.Status.BAD_REQUEST, "username and password are required")
         }
@@ -210,6 +263,8 @@ class UserResource {
     }
 
     private companion object {
+        /** Registrations hashing a password at once. */
+        val HASHING = Semaphore(4)
         val EMAIL = Regex("""^[^@\s]+@[^@\s]+\.[^@\s.]+$""")
     }
 
@@ -218,6 +273,9 @@ class UserResource {
         error(Response.Status.BAD_REQUEST, "password must be at most ${PasswordHasher.MAX_BYTES} bytes")
 
     private fun notFound(): Response = Response.status(Response.Status.NOT_FOUND).build()
+
+    private fun error(status: Response.Status, message: String, code: String): Response =
+        Response.status(status).entity(mapOf("error" to message, "code" to code)).build()
 
     private fun error(status: Response.Status, message: String): Response =
         Response.status(status).entity(mapOf("error" to message)).build()

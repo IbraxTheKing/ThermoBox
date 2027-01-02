@@ -36,12 +36,13 @@ RestServer/src/test/     ServerLogoTest
 
 ### `Main.kt`
 
-1. Charge la configuration JWT tout de suite : un `THERMOBOX_JWT_SECRET` invalide arrête le démarrage
-   au lieu d'échouer à la première requête.
+1. Lit tous les réglages tout de suite (JWT, HTTPS, CORS, inscriptions, proxies, broker) : une valeur
+   invalide arrête le démarrage, avec sa raison, avant d'ouvrir le moindre port.
 2. Enregistre dans Jersey les paquets `resources`, `filters` et `exceptions` (toute classe annotée
    `@Path` ou `@Provider` qui s'y trouve est prise en compte automatiquement), et active la
    compression gzip des réponses (`EncodingFilter`) pour les clients qui l'acceptent.
-3. Démarre Jetty sur `THERMOBOX_HTTP_HOST:THERMOBOX_HTTP_PORT` (`localhost:8080` par défaut ; dans
+3. Si HTTPS est obligatoire, vérifie son certificat et prend son port d'abord (`HttpsEndpoint.prepare`) :
+   sans eux, rien ne s'ouvre. Puis démarre Jetty, en HTTP sauf s'il est coupé, sur `THERMOBOX_HTTP_HOST:THERMOBOX_HTTP_PORT` (`localhost:8080` par défaut ; dans
    Docker, `0.0.0.0`, sinon le serveur n'est joignable que depuis le conteneur).
 4. Lance l'écoute des boîtiers (`BusinessFactory.getDriver().listen()`) et le système de mises à jour
    (`start(RestComponent())`).
@@ -82,14 +83,17 @@ Fichiers : `AuthDtos`, `AccessDtos`, `HierarchyDtos`, `UpdateDtos`, `ErrorRespon
 
 ### `filters/` — à chaque requête, dans cet ordre
 
+0. **`ClientAddressFilter`** : l'adresse du client, et retrait des en-têtes `Forwarded` et `X-Forwarded-*`
+   qui ne viennent pas d'un proxy de confiance (`THERMOBOX_TRUSTED_PROXIES`). Rien après lui ne lit ce qu'un
+   client aurait écrit là.
 1. **`LegacyApiRequestFilter`** (avant la recherche de la ressource) : un chemin `/api/…` qui n'est pas
    `/api/v2/…` est l'ancienne API française ; il est réécrit vers son équivalent v2.
    `LegacyApiInterceptor` traduit ensuite le JSON dans les deux sens (voir
    [Ancienne API](#-ancienne-api-api-dépréciée)).
 2. **`CorsFilter`** : répond directement aux requêtes de pré-vérification (`OPTIONS`) et ajoute les
-   en-têtes CORS à toutes les réponses (toutes origines : la sécurité repose sur le jeton, pas sur les
-   cookies).
-3. **`SecurityFilter`** : sauf `@PublicEndpoint`, exige `Authorization: Bearer <jeton>` ; le jeton doit
+   en-têtes CORS aux réponses, selon `CorsPolicy` (toutes les origines par défaut, ou une liste ; une origine
+   ou une méthode refusée : 403 `cors_refused`).
+3. **`SecurityFilter`** : sauf `@PublicEndpoint` (où `@IdentifiesCaller` lit quand même un jeton valide), exige `Authorization: Bearer <jeton>` ; le jeton doit
    être bien signé, non expiré, non révoqué (déconnexion), et son utilisateur doit encore exister.
    Puis il applique `@RequiresRole` / `@RequiresAuth`. 401 sans jeton valide, 403 sans les droits.
 4. **`AuditFilter`** : les méthodes `@Audited` (toute création, modification ou suppression) sont
@@ -186,12 +190,30 @@ qu'il a le droit de voir. Sans paramètre, un client reçoit donc les 1 000 plus
 | :--- | :--- | :--- | :--- |
 | `GET` | `/{id}` | Récupère un utilisateur par son ID. | ADMIN, Owner |
 | `GET` | `/` | Liste tous les utilisateurs. | ADMIN |
-| `POST` | `/` | Inscription d'un nouvel utilisateur (par défaut : VIEWER). | Public |
+| `POST` | `/` | Crée un compte, toujours VIEWER : `{"username", "password", "invitation"?}`. Qui le peut dépend de `THERMOBOX_REGISTRATION_MODE` : 403 `registration_disabled`, `registration_admin` ou `invitation_invalid` ; trop d'essais : 429 `registration_limited`. Un ADMIN connecté le peut toujours. | Public, selon le mode |
 | `PUT` | `/{id}` | Met à jour un profil utilisateur. | ADMIN, Owner |
 | `DELETE` | `/{id}` | Supprime un utilisateur. | ADMIN, Owner |
 | `GET` | `/username/{username}` | Recherche un utilisateur par son nom d'utilisateur. | ADMIN |
 | `GET` | `/{id}/access` | Accès de l'utilisateur (tout, ou seulement certains éléments). | ADMIN, Owner |
 | `PUT` | `/{id}/access` | Remplace les accès (`{"restricted": true, "elements": [ids]}`). | ADMIN |
+
+### Invitations (`/api/v2/invitations`)
+Pour `THERMOBOX_REGISTRATION_MODE=invitation`. Chacune sert pour un compte ; gardées dans `invitations/` du dossier de données, sans leur code.
+
+| Méthode | Chemin | Description | Accès |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | Celles qui peuvent encore servir (`[{"id", "note", "createdBy", "createdAt", "expiresAt"}]`). | ADMIN |
+| `POST` | `/` | `{"days": 7, "note": "…"}` (1 à 90 jours) : 201 avec `code`, donné seulement ici. 409 dans un autre mode. | ADMIN |
+| `DELETE` | `/{id}` | L'annule. | ADMIN |
+
+### Santé (`/health`)
+Hors de `/api`, publique, sans version ni erreur : `{"status": "UP"}` en 200, `{"status": "DOWN"}` en 503.
+
+| Méthode | Chemin | Description | Accès |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/live` | Le processus répond. | Public |
+| `GET` | `/ready` | Il peut servir les clients : démarré, base joignable, HTTPS en marche s'il est obligatoire. Lu par l'image Docker. | Public |
+| `GET` | `/` | Chaque partie : `{"status": "UP", "components": {"server": "UP", "database": "UP", "https": "UP", "mqtt": "OFF"}}`. | Public |
 
 ### Groupes (`/api/v2/groups`)
 | Méthode | Chemin | Description | Accès |
@@ -402,7 +424,7 @@ suppression) ; `details` : `{"changes": <le JSON envoyé, secrets remplacés par
 ### Serveur (`/api/v2/server`)
 | Méthode | Chemin | Description | Accès |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Nom et version du serveur, API servies, adresse et origine du logo (`{"name": "ThermoBox", "displayName": "Siège social", "version": "26.12.0", "apiVersions": ["v1", "v2"], "logo": "/api/v2/server/logo?v=…", "logoSource": "custom" \| "site" \| "default"}`). `name` est toujours `ThermoBox` (le produit) ; `displayName` le nom donné par un administrateur, `null` sans nom. `version` vaut `dev` pour un build sans numéro. | Public |
+| `GET` | `/` | Nom et version du serveur, API servies, adresse et origine du logo (`{"name": "ThermoBox", "displayName": "Siège social", "version": "26.12.0", "apiVersions": ["v1", "v2"], "logo": "/api/v2/server/logo?v=…", "logoSource": "custom" \| "site" \| "default"}`). `name` est toujours `ThermoBox` (le produit) ; `displayName` le nom donné par un administrateur, `null` sans nom. `registration` (27.1.1) : `public`, `invitation`, `admin` ou `disabled`, pour montrer ou non l'inscription. `version` vaut `dev` pour un build sans numéro. | Public |
 | `PUT` | `/name` | Nomme le serveur : `{"name": "Siège social"}`, 60 caractères au plus, sans caractère de contrôle ; vide ou `null` retire le nom. Gardé dans `branding/name.txt` du dossier de données. Répond comme `GET /`. | ADMIN |
 | `DELETE` | `/name` | Retire le nom du serveur (les clients affichent son adresse). | ADMIN |
 | `GET` | `/logo` | Le logo du serveur, dans son format. Avec `?size=192`, un PNG d'au plus 192 px quand le logo peut être redimensionné (PNG, JPEG, GIF, logo ThermoBox) ; un logo SVG, ICO ou WebP est servi tel quel. Avec `ETag`. | Public |
@@ -417,7 +439,7 @@ suppression) ; `details` : `{"changes": <le JSON envoyé, secrets remplacés par
 
 Le logo affiché est, dans l'ordre :
 1. celui donné par un administrateur (`PUT /api/v2/server/logo`), gardé dans `branding/` du dossier de données (`THERMOBOX_DATA_DIR`) ;
-2. sinon celui du site auquel appartient le serveur : un serveur joint à `thermobox.example.com` reprend le logo de `example.com` (icônes déclarées par sa page d'accueil, la plus grande d'abord, sinon `/favicon.ico`). Le nom vient de la requête (`X-Forwarded-Host` derrière un proxy, sinon `Host`). Rien n'est cherché pour une adresse IP, `localhost` ou un nom local (`.local`, `.lan`…). Seul HTTPS vers des adresses publiques est utilisé ; le logo trouvé est gardé un jour (une heure si rien n'est trouvé) ;
+2. sinon celui du site auquel appartient le serveur : un serveur joint à `thermobox.example.com` reprend le logo de `example.com` (icônes déclarées par sa page d'accueil, la plus grande d'abord, sinon `/favicon.ico`). Le nom vient de la requête (`X-Forwarded-Host` derrière un proxy de confiance, sinon `Host`). Rien n'est cherché pour une adresse IP, `localhost` ou un nom local (`.local`, `.lan`…). Seul HTTPS vers des adresses publiques est utilisé ; le logo trouvé est gardé un jour (une heure si rien n'est trouvé) ;
 3. sinon le logo de ThermoBox.
 
 ### ⬆ Mises à jour (`/api/v2/updates`)
