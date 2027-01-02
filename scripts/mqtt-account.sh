@@ -46,11 +46,11 @@ drop() {
 
 reload() { docker compose kill -s HUP mosquitto >/dev/null 2>&1 || echo "(the broker does not run: it will read this at its start)"; }
 
-id() { case ${1:-} in ''|*[!0-9]*) echo "The id of a box is a number (shown in the client)" >&2; exit 2 ;; esac; }
+box() { case ${1:-} in ''|*[!0-9]*) echo "The id of a box is a number (shown in the client)" >&2; exit 2 ;; esac; }
 
 case ${1:-} in
     add)
-        id "${2:-}"
+        box "${2:-}"
         password=$(openssl rand -hex 16)
         store "$2" "$password"; reload
         echo "Box $2, to enter in its settings (this password is not kept in clear):"
@@ -64,7 +64,7 @@ case ${1:-} in
         echo "  password: $password"
         echo "Remove it once the boxes are announced: sh scripts/mqtt-account.sh remove enrolment" ;;
     remove)
-        if [ "${2:-}" = enrolment ]; then name=thermobox-enrolment; else id "${2:-}"; name=$2; fi
+        if [ "${2:-}" = enrolment ]; then name=thermobox-enrolment; else box "${2:-}"; name=$2; fi
         drop "$name"; reload
         echo "Account $name removed." ;;
     list) cut -d: -f1 $FILE ;;

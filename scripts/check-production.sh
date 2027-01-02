@@ -9,6 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK=$(mktemp -d)
 git ls-files -co --exclude-standard -z | tar --null -cf - -T - | tar xf - -C "$WORK"
+REPO=$PWD
 cd "$WORK"
 export COMPOSE_PROJECT_NAME=thermobox-check
 trap 'docker compose down -v --remove-orphans >/dev/null 2>&1 || true; docker run --rm -v "$WORK:/w" --entrypoint sh eclipse-mosquitto:2.0 -c "rm -rf /w/backups/*" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
@@ -23,7 +24,7 @@ DB_PASSWORD=$(sed -n 's/^MYSQL_PASSWORD=//p' .env)
 sh scripts/init-production.sh --mqtt --origin https://client.example.com --host localhost,127.0.0.1
 [ "$(cat secrets/mysql_password)" = "$DB_PASSWORD" ] || fail "the password of the database was not kept"
 [ "$(stat -c %a secrets)" = 700 ] && [ "$(stat -c %a secrets/mqtt-ca/ca.key)" = 600 ] || fail "secrets/ can be read by others"
-git -C "$OLDPWD" check-ignore -q .env secrets/x backups/x || fail "the secrets can be committed"
+for f in .env .env.before-production secrets/x backups/x; do git -C "$REPO" check-ignore -q $f || fail "$f can be committed"; done
 sed -i 's#^THERMOBOX_IMAGE=.*#THERMOBOX_IMAGE=thermobox/rest:local#' .env
 docker compose config > config.txt
 for s in secrets/mysql_password secrets/mysql_root_password secrets/jwt_secret secrets/mqtt_password; do grep -qF "$(cat $s)" config.txt && fail "$s is in the configuration"; done

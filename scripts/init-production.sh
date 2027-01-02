@@ -80,9 +80,11 @@ fi
 names="DNS:mosquitto,DNS:localhost,IP:127.0.0.1"
 for h in $(value .env MQTT_HOSTNAMES | tr ',' ' '); do
     case $h in
-        *:*|*[!0-9.]*) case $h in *:*) names="$names,IP:$h" ;; *) names="$names,DNS:$h" ;; esac ;;
-        *) names="$names,IP:$h" ;;
+        *:*) n=IP:$h ;;
+        *[!0-9.]*) n=DNS:$h ;;
+        *) n=IP:$h ;;
     esac
+    case ",$names," in *",$n,"*) ;; *) names="$names,$n" ;; esac
 done
 SRV=secrets/mqtt/server
 if [ ! -s $SRV.crt ] || [ "$(cat secrets/mqtt-ca/names 2>/dev/null)" != "$names" ] || ! openssl x509 -in $SRV.crt -noout -checkend 2592000 >/dev/null; then
