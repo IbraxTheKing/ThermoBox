@@ -248,7 +248,7 @@ class ServerResource {
 
     /**
      * {"enabled": true}: the API answers in HTTPS too, at once and after each start; HTTP goes on
-     * answering. 409 when the machine decides (THERMOBOX_HTTPS) or when it cannot start.
+     * answering (only the machine can turn it off: THERMOBOX_HTTP_ENABLED). 409 when the machine decides (THERMOBOX_HTTPS) or when it cannot start.
      */
     @PUT
     @Path("/https")
@@ -275,7 +275,10 @@ class ServerResource {
     @RequiresRole("ADMIN")
     fun metrics(): ServerMetricsDto = ServerMetricsDto.now()
 
-    /** The name the client used to reach the server, behind a reverse proxy too (without the port). */
+    /**
+     * The name the client used to reach the server (without the port), behind a reverse proxy too when
+     * it is a trusted one (otherwise ClientAddressFilter removed its headers).
+     */
     private fun host(): String? {
         val raw = headers.getHeaderString("X-Forwarded-Host")?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
             ?: headers.getHeaderString(HttpHeaders.HOST)
@@ -319,6 +322,8 @@ data class ServerInfoDto(
     val license: String = SourceCode.LICENSE,
     /** The port where it also answers in HTTPS, null when HTTPS is off. */
     val httpsPort: Int? = null,
+    /** Who may create an account: public, invitation, admin or disabled; null: a server before 27.1.1. */
+    val registration: String? = null,
 ) {
     companion object {
         val API_VERSIONS = listOf("v1", "v2")
@@ -340,6 +345,7 @@ data class ServerInfoDto(
             displayName = displayName,
             source = runCatching { SourceCode.instance.url() }.getOrDefault(BuildInfo.source),
             httpsPort = runCatching { HttpsEndpoint.instance.port }.getOrNull(),
+            registration = runCatching { BusinessFactory.getRegistrationConfig().mode.name.lowercase() }.getOrNull(),
         )
     }
 }

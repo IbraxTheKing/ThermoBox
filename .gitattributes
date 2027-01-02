@@ -1,2 +1,5 @@
 # Shell scripts run in Linux containers: always LF, even in a Windows checkout
 *.sh text eol=lf
+# Mounted as they are in Linux containers
+docker/mosquitto/* text eol=lf
+.env*.example text eol=lf

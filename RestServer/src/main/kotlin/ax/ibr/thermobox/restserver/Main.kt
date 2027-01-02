@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.restserver
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.persistence.dataservices.PersistenceFactory
 import ax.ibr.thermobox.business.plugins.PluginEngineFile
@@ -9,7 +10,15 @@ import ax.ibr.thermobox.business.security.JwtService
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.business.users.FirstAdmin
 import ax.ibr.thermobox.restserver.discovery.NetworkAnnouncer
+import ax.ibr.thermobox.business.config.ConfigDriver
+import ax.ibr.thermobox.restserver.filters.CorsPolicy
+import ax.ibr.thermobox.restserver.health.ServerHealth
+import ax.ibr.thermobox.restserver.net.TrustedProxies
+import ax.ibr.thermobox.restserver.startup.SecurityReview
 import ax.ibr.thermobox.restserver.tls.HttpsEndpoint
+import ax.ibr.thermobox.restserver.tls.HttpsRequiredException
+import ax.ibr.thermobox.restserver.tls.TlsConfig
+import org.eclipse.jetty.server.HttpConnectionFactory
 import ax.ibr.thermobox.restserver.update.RestComponent
 import org.glassfish.jersey.jetty.JettyHttpContainerFactory
 import org.glassfish.jersey.message.GZipEncoder
@@ -17,6 +26,7 @@ import org.glassfish.jersey.server.ResourceConfig
 import org.glassfish.jersey.server.filter.EncodingFilter
 import java.net.URI
 import java.nio.file.Path
+import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
 
@@ -29,10 +39,28 @@ fun main(args: Array<String>) {
         return
     }
 
-    // Load the JWT config now so a bad THERMOBOX_JWT_SECRET fails at startup, not on the first request.
+    try {
+        start()
+    } catch (e: Exception) {
+        // Said in one line; what is not a wrong setting comes with its details
+        System.err.println("ThermoBox ${BuildInfo.text}: the server does not start: ${e.message ?: e.javaClass.simpleName}")
+        if (e !is IllegalStateException && e !is IllegalArgumentException && e !is HttpsRequiredException) e.printStackTrace()
+        // Jetty or the database may have left threads running: nothing must stay half started
+        exitProcess(1)
+    }
+}
+
+private fun start() {
+    // Every setting is read now: a wrong one stops the server at its start, not on the first request,
+    // and before any port opens.
+    ServerEnvironment.variables
     val tokenTtl = JwtService.tokenTtl
-    // The same for the THERMOBOX_HTTPS and THERMOBOX_TLS variables
+    val tls = TlsConfig.fromEnvironment()
     val https = HttpsEndpoint.instance
+    val cors = CorsPolicy.instance
+    val registration = BusinessFactory.getRegistrationConfig()
+    TrustedProxies.instance
+    val driver = ConfigDriver.fromEnvironment()
 
     val config = ResourceConfig().packages(
         "ax.ibr.thermobox.restserver.resources",
@@ -45,21 +73,25 @@ fun main(args: Array<String>) {
 
     // Local development: localhost:8080. In Docker, set THERMOBOX_HTTP_HOST=0.0.0.0, otherwise the
     // server only listens on the container's loopback and is unreachable from outside.
-    val host = System.getenv("THERMOBOX_HTTP_HOST")?.takeIf { it.isNotBlank() } ?: "localhost"
-    val port = System.getenv("THERMOBOX_HTTP_PORT")?.toIntOrNull() ?: 8080
+    val host = tls.host
+    val port = ServerEnvironment.variables["THERMOBOX_HTTP_PORT"]?.toIntOrNull() ?: 8080
     val baseUri = URI.create("http://$host:$port/")
+
+    // Not started yet: no port is open
+    val server = JettyHttpContainerFactory.createServer(baseUri, config, false)
+    for (c in server.connectors) c.getConnectionFactory(HttpConnectionFactory::class.java)?.httpConfiguration?.sendServerVersion = false
+    if (!tls.httpEnabled) server.connectors = emptyArray()
+    // HTTPS required: its certificate and its port first. Without them nothing opens, HTTP neither
+    if (https.required) https.prepare(server)
 
     // An empty database: its first ADMIN account, with a provisional password (never printed).
     // Before the port opens: whoever sees the server answer can log in.
     FirstAdmin.ensure()?.let(::println)
 
-    val server = JettyHttpContainerFactory.createServer(
-        baseUri,
-        config
-    )
+    server.start()
 
-    // In HTTPS too, on a port of its own, when an administrator (or THERMOBOX_HTTPS) turned it on
-    https.attach(server)
+    // Otherwise in HTTPS too, on a port of its own, when an administrator (or THERMOBOX_HTTPS) turned it on
+    if (!https.required) https.attach(server)
 
     // Listen to the boxes
     BusinessFactory.getDriver().listen()
@@ -84,11 +116,14 @@ fun main(args: Array<String>) {
     pluginEngine.start()
 
     // Found by the clients of the local network (THERMOBOX_DISCOVERY=false: not announced)
-    val announcer = NetworkAnnouncer(port, host)
+    val announcer = if (tls.httpEnabled) NetworkAnnouncer(port, host) else NetworkAnnouncer(tls.publicPort, host, httpsOnly = true)
     announcer.start()
+
+    val health = ServerHealth.instance
 
     // Release the database connection pool when the server stops.
     Runtime.getRuntime().addShutdownHook(Thread {
+        health.started = false
         announcer.stop()
         plugins.stop()
         pluginEngine.stop()
@@ -98,6 +133,12 @@ fun main(args: Array<String>) {
         PersistenceFactory.close()
     })
 
-    println("ThermoBox ${BuildInfo.text} - REST server started on $baseUri (JWT lifetime: ${tokenTtl.toMinutes()} min)")
+    health.started = true
 
+    println("ThermoBox ${BuildInfo.text} - REST server started (JWT lifetime: ${tokenTtl.toMinutes()} min). It answers on:")
+    if (tls.httpEnabled) println("  - http://$host:$port (not encrypted)")
+    https.describe()?.let { println("  - $it") }
+    val warnings = SecurityReview.warnings(tls, cors, registration, driver)
+    warnings.forEach { println("[ThermoBox security] $it") }
+    if (warnings.isNotEmpty()) println("[ThermoBox security] In production: ${SecurityReview.GUIDE}")
 }

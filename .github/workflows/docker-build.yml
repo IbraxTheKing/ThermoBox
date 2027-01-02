@@ -6,7 +6,7 @@ name: Docker build
 
 on:
   pull_request:
-    paths: ['docker/**', 'docker-compose.yml', '.dockerignore', '**/pom.xml', '.github/workflows/docker-build.yml']
+    paths: ['docker/**', 'docker-compose*.yml', 'compose.*.yml', '.dockerignore', '**/pom.xml', '.github/workflows/docker-build.yml']
   workflow_dispatch:
 
 permissions:
@@ -40,3 +40,5 @@ jobs:
           THERMOBOX_JWT_SECRET=0123456789012345678901234567890123456789 docker compose up -d --no-build --wait mysql rest \
             || { MYSQL_ROOT_PASSWORD=x MYSQL_PASSWORD=x THERMOBOX_JWT_SECRET=x docker compose logs rest; exit 1; }
           curl -fsS http://localhost:8080/api/v2/server
+          # --wait above: the health check of the image passed, in HTTP here
+          [ "$(docker inspect -f '{{.State.Health.Status}}' thermobox-rest-1)" = healthy ]

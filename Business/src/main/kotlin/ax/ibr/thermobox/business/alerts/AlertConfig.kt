@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.alerts
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import java.nio.file.Path
 import java.time.Duration
 
@@ -26,8 +27,11 @@ data class AlertConfig(
     /** Ended alerts older than this are deleted. */
     val history: Duration = Duration.ofDays(365),
 ) {
+    /** Without the key: this may end up in a log. */
+    override fun toString() = "AlertConfig(enabled=$enabled, allowPrivateNetworks=$allowPrivateNetworks, dataDirectory=$dataDirectory)"
+
     companion object {
-        fun fromEnvironment(env: Map<String, String> = System.getenv()): AlertConfig {
+        fun fromEnvironment(env: Map<String, String> = ServerEnvironment.variables): AlertConfig {
             fun v(name: String) = env[name]?.trim()?.takeIf { it.isNotEmpty() }
             fun flag(name: String, default: Boolean): Boolean = when (v(name)?.lowercase()) {
                 null -> default

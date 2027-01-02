@@ -28,6 +28,9 @@ import ax.ibr.thermobox.business.alerts.AlertView
 import ax.ibr.thermobox.business.alerts.ChannelSender
 import ax.ibr.thermobox.business.alerts.WebhookSender
 import ax.ibr.thermobox.business.climate.ClimateSnapshot
+import ax.ibr.thermobox.business.registration.Invitations
+import ax.ibr.thermobox.business.registration.RegistrationConfig
+import ax.ibr.thermobox.business.registration.RegistrationLimiter
 import ax.ibr.thermobox.common.entities.kind
 
 object BusinessFactory {
@@ -53,7 +56,7 @@ object BusinessFactory {
         // THERMOBOX_DRIVER / THERMOBOX_MQTT_* (see ConfigDriver)
         val config = ConfigDriver.fromEnvironment()
         when (config.type) {
-            ConfigDriver.DriverType.MQTT -> MqttDriver(config.mqttUrl, brokerUser = config.mqttUser, brokerPassword = config.mqttPassword)
+            ConfigDriver.DriverType.MQTT -> MqttDriver(config.mqttUrl, brokerUser = config.mqttUser, brokerPassword = config.mqttPassword, ca = config.mqttCa)
             ConfigDriver.DriverType.SIMULATED -> SimulatedProtocolDriver()
         }
     }
@@ -136,6 +139,19 @@ object BusinessFactory {
     private val auditLogInstance: AuditLog by lazy {
         AuditLog({ PersistenceFactory.getAuditDataService() }, alertConfigInstance.dataDirectory.resolve("audit.properties"))
     }
+
+    // --- Registrations (THERMOBOX_REGISTRATION_…, see RegistrationConfig)
+
+    private val registrationConfigInstance: RegistrationConfig by lazy { RegistrationConfig.fromEnvironment() }
+    private val registrationLimiterInstance: RegistrationLimiter by lazy { RegistrationLimiter(registrationConfigInstance) }
+    private val invitationsInstance: Invitations by lazy { Invitations(alertConfigInstance.dataDirectory.resolve("invitations")) }
+
+    /** Who may create an account; read at the start by the program (Main). */
+    fun getRegistrationConfig(): RegistrationConfig = registrationConfigInstance
+
+    fun getRegistrationLimiter(): RegistrationLimiter = registrationLimiterInstance
+
+    fun getInvitations(): Invitations = invitationsInstance
 
     /** Every change made through the API; its daily purge is started by the program (Main). */
     fun getAuditLog(): AuditLog = auditLogInstance

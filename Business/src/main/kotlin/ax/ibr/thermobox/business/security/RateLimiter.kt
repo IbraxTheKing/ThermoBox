@@ -35,11 +35,19 @@ object RateLimiter {
         return false
     }
 
-    fun recordFailure(username: String) {
+    /** [from]: the address of the client, for the log. */
+    fun recordFailure(username: String, from: String? = null) {
         if (attempts.size > PURGE_ABOVE) purge()
-        attempts.compute(key(username)) { _, old ->
+        val count = attempts.compute(key(username)) { _, old ->
             val count = (old?.count ?: 0) + 1
             LoginAttempt(count, Instant.now())
+        }!!.count
+        if (count >= MAX_ATTEMPTS) {
+            SecurityLog.warn(
+                "logins refused",
+                "$count wrong passwords for the account '${SecurityLog.clean(username, 60)}' (last from ${from ?: "?"}), blocked for $LOCKOUT_DURATION_SECONDS s",
+                key(username),
+            )
         }
     }
 

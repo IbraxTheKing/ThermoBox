@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.persistence.migration
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import org.flywaydb.core.Flyway
 import java.util.logging.Logger
 
@@ -26,7 +27,7 @@ object DatabaseMigrations {
     private val log = Logger.getLogger(DatabaseMigrations::class.java.name)
 
     /** `THERMOBOX_DB_MIGRATE=false` leaves the schema to the administrator. */
-    fun enabled(env: Map<String, String> = System.getenv()): Boolean =
+    fun enabled(env: Map<String, String> = ServerEnvironment.variables): Boolean =
         env["THERMOBOX_DB_MIGRATE"]?.trim()?.lowercase() !in setOf("false", "0", "non", "no", "off")
 
     fun migrate(url: String, user: String, password: String) {

@@ -62,9 +62,13 @@ COPY --from=build --chown=thermobox:thermobox /workspace/deploy/RestServer.jar /
 # JAVA_OPTS=@/app/small.jvmopts: a small machine (compose.small.yml)
 COPY docker/rest/small.jvmopts ./
 COPY docker/rest/entrypoint.sh /usr/local/bin/thermobox-entrypoint.sh
-# A Windows checkout may have turned the script into CRLF: "/bin/sh^M: bad interpreter"
-RUN sed -i 's/\r$//' /usr/local/bin/thermobox-entrypoint.sh \
- && chmod 755 /usr/local/bin/thermobox-entrypoint.sh
+COPY docker/rest/healthcheck.sh /usr/local/bin/thermobox-healthcheck.sh
+# A Windows checkout may have turned the scripts into CRLF: "/bin/sh^M: bad interpreter"
+RUN sed -i 's/\r$//' /usr/local/bin/thermobox-*.sh \
+ && chmod 755 /usr/local/bin/thermobox-*.sh
+
+# For the health check, which speaks HTTPS too (some Temurin images have it, some do not)
+RUN command -v curl >/dev/null || (apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*)
 
 # thermobox_data volume: downloaded versions, backups and settings
 RUN mkdir -p /var/lib/thermobox && chown thermobox:thermobox /var/lib/thermobox
@@ -84,8 +88,11 @@ ENV THERMOBOX_HTTP_HOST=0.0.0.0 \
 # machine's memory and keeps it. G1PeriodicGCInterval gives unused memory back when idle.
 # ExitOnOutOfMemoryError: a server short of memory stops (and is restarted) rather than limping on.
 
-# HTTP, and HTTPS once it is turned on
+# HTTP (none with THERMOBOX_HTTP_ENABLED=false or THERMOBOX_HTTPS_REQUIRED=true), and HTTPS once it is turned on
 EXPOSE 8080 8443
+
+# Ready to serve (GET /health/ready), in HTTPS when it is required
+HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=5 CMD ["/usr/local/bin/thermobox-healthcheck.sh"]
 
 # Runs /app/RestServer.jar, or the version installed from the interface (updates/current),
 # and restarts the server when it stops for an update.

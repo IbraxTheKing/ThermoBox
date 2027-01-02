@@ -88,6 +88,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/check-engine-compat.sh
 
+      # HTTPS required, registrations, CORS, reverse proxies, health, secrets: on the server that runs
+      - name: Security settings
+        run: bash scripts/check-security.sh
+
       # In containers of the size of compose.small.yml, half a core each, under load; the table
       # is in the summary of the run
       - name: On a small machine
@@ -100,3 +104,17 @@ jobs:
           name: surefire-reports
           path: '**/target/surefire-reports/'
           if-no-files-found: ignore
+
+  # docker-compose.prod.yml as an administrator installs it: ports, accounts and permissions of the MQTT
+  # broker, no root, secrets, backup and restore, a mistake in the settings
+  production:
+    name: Production containers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts
+        run: shellcheck -S warning scripts/init-production.sh scripts/mqtt-account.sh scripts/restore.sh scripts/check-production.sh scripts/check-security.sh docker/rest/healthcheck.sh docker/backup/backup.sh
+      - name: Image
+        run: docker build -q -f docker/rest/Dockerfile -t thermobox/rest:local .
+      - name: Production
+        run: bash scripts/check-production.sh

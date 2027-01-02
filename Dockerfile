@@ -23,10 +23,9 @@ USER thermobox
 # HTTP, and HTTPS once it is turned on
 EXPOSE 8080 8443
 
+# No password in an image: THERMOBOX_DB_PASSWORD and THERMOBOX_JWT_SECRET (or their _FILE) at the start
 ENV THERMOBOX_DB_URL='jdbc:mysql://mysql:3306/thermobox' \
     THERMOBOX_DB_USER='thermobox' \
-    THERMOBOX_DB_PASSWORD='changeit' \
-    THERMOBOX_JWT_SECRET='' \
     THERMOBOX_JWT_TTL_MINUTES='60'
 
 ENTRYPOINT ["sh", "-c", "java -jar /app/RestServer.jar"]

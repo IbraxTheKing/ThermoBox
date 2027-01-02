@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.restserver.update
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.update.Artifacts
 import ax.ibr.thermobox.business.update.UpdateDirectory
 import ax.ibr.thermobox.business.update.LocalComponent
@@ -25,7 +26,7 @@ class RestComponent : LocalComponent {
 
     override fun blocker(): String? = when {
         jar == null -> "Server started from the sources (IDE or Maven): update it by hand."
-        System.getenv("THERMOBOX_RESTART") != "auto" ->
+        ServerEnvironment.variables["THERMOBOX_RESTART"] != "auto" ->
             "This server cannot restart by itself: start it with scripts/thermobox-rest.sh, or in Docker, " +
                 "which restart it on the new version."
         else -> null

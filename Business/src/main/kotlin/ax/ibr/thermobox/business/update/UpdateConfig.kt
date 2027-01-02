@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.update
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.common.update.Channel
 import java.nio.file.Path
 import java.time.Duration
@@ -30,10 +31,13 @@ data class UpdateConfig(
         require(Regex("""[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+""").matches(repository)) { "Invalid THERMOBOX_UPDATE_REPO: $repository" }
     }
 
+    /** Without the token: this may end up in a log. */
+    override fun toString() = "UpdateConfig(repository=$repository, channel=$channel, directory=$directory)"
+
     companion object {
         const val REPOSITORY = "IbraxTheKing/ThermoBox"
 
-        fun fromEnvironment(env: Map<String, String> = System.getenv()): UpdateConfig {
+        fun fromEnvironment(env: Map<String, String> = ServerEnvironment.variables): UpdateConfig {
             fun v(name: String) = env[name]?.trim()?.takeIf { it.isNotEmpty() }
             return UpdateConfig(
                 repository = v("THERMOBOX_UPDATE_REPO") ?: REPOSITORY,

@@ -1,4 +1,4 @@
 # Releases this engine must run on, and whose engine must run on this server (checked by
 # scripts/check-engine-compat.sh in CI). One tag per line; the LTS in support, and the last stable.
-# 27.1.0 replaces the beta once it is released.
-27.1.0-beta.1
+# 27.1.0-lts: to keep until the end of January 2028.
+27.1.0-lts

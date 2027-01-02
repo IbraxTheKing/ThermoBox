@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.restserver.source
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.update.BuildInfo
 import ax.ibr.thermobox.business.update.UpdateConfig
 import java.net.URI
@@ -16,7 +17,7 @@ import java.util.Properties
  * note on what it changes), else `THERMOBOX_SOURCE_URL`, else the repository the build was made
  * from (BuildInfo, written by the workflows), the official one by default.
  */
-class SourceCode(private val directory: Path, private val environment: Map<String, String> = System.getenv()) {
+class SourceCode(private val directory: Path, private val environment: Map<String, String> = ServerEnvironment.variables) {
 
     /** What an ADMIN set: its URL and its note, both null when nothing. */
     data class Custom(val url: String?, val note: String?)

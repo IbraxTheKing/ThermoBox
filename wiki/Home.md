@@ -17,6 +17,7 @@ Pour qui installe, configure et fait tourner un serveur ThermoBox.
 | Page | Contenu |
 |---|---|
 | [Installer le serveur](Installer-le-serveur) | Docker ou Java seul, prérequis, premier démarrage |
+| [Mettre en production](Production) | HTTPS obligatoire, MQTT sécurisé, secrets, reverse proxy, sauvegardes, journaux |
 | [Configuration](Configuration) | Toutes les variables d'environnement, le dossier de données |
 | [Premier compte et utilisateurs](Premier-compte-et-utilisateurs) | Premier ADMIN, import d'utilisateurs, mots de passe provisoires |
 | [Accès et groupes](Acces-et-groupes) | Qui voit quels bâtiments, étages et salles |

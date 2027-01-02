@@ -1,5 +1,6 @@
 package ax.ibr.thermobox.business.users
 
+import ax.ibr.thermobox.common.config.ServerEnvironment
 import ax.ibr.thermobox.business.implementations.BusinessFactory
 import ax.ibr.thermobox.business.security.ProvisionalPasswords
 import ax.ibr.thermobox.business.update.UpdateConfig
@@ -27,7 +28,7 @@ object FirstAdmin {
     /** What was done, for the console (no password in it); null when there were accounts already. */
     fun ensure(
         users: UserService = BusinessFactory.getUserService(),
-        env: Map<String, String> = System.getenv(),
+        env: Map<String, String> = ServerEnvironment.variables,
         folder: Path = UpdateConfig.fromEnvironment(env).directory,
     ): String? {
         if (users.getAll().isNotEmpty()) return null

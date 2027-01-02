@@ -5,7 +5,10 @@ Un serveur ThermoBox, c'est le serveur REST (`RestServer.jar` et `base.jar`), un
 ([Thermobox-Ng-Client](https://github.com/IbraxTheKing/Thermobox-Ng-Client)), qui se connecte à
 l'adresse du serveur.
 
-## Avec Docker (recommandé)
+Pour une installation qui servira vraiment, suivez [Mettre en production](Production) : ce qui suit est fait pour essayer et
+développer (HTTP, broker MQTT ouvert à tous).
+
+## Avec Docker
 
 ```bash
 git clone https://github.com/IbraxTheKing/ThermoBox.git && cd ThermoBox

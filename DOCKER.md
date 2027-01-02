@@ -1,5 +1,9 @@
 # ThermoBox avec Docker
 
+> **En production**, utilisez `docker-compose.prod.yml` (HTTPS obligatoire, broker avec comptes, secrets en fichiers, sauvegardes) :
+> `sh scripts/init-production.sh` puis `docker compose up -d`, voir [Mettre en production](wiki/Production.md).
+> `docker-compose.yml`, décrit ici, sert à développer et à essayer : HTTP, et un broker MQTT ouvert à tous.
+
 ## Démarrage rapide
 
 ```bash
@@ -15,7 +19,7 @@ et `THERMOBOX_JWT_SECRET` (32 caractères minimum). Ajoutez aussi `.env` au `.gi
 |---|---|---|
 | REST | toujours | http://localhost:8080 (et https://localhost:8443 une fois HTTPS activé, voir le wiki) |
 | MySQL | toujours | 127.0.0.1:3306 (machine locale uniquement) |
-| Mosquitto (MQTT) | `mqtt` | localhost:1883 |
+| Mosquitto (MQTT), **non sécurisé** | `mqtt` | localhost:1883 |
 
 Les ports se changent dans `.env`.
 
@@ -27,13 +31,21 @@ conteneurs avec `docker compose --profile tomcat --profile wildfly down --remove
 ## Fichiers
 
 ```
-docker-compose.yml               orchestration (profil mqtt)
+docker-compose.yml               développement (profil mqtt)
+docker-compose.prod.yml          production
+compose.proxy.yml                production, derrière un reverse proxy
+compose.small.yml                développement, petite machine
 .env.example                     modèle de configuration
 .dockerignore
-scripts/init-env.sh              génère .env
+scripts/init-env.sh              génère .env (développement)
+scripts/init-production.sh       génère .env et secrets/ (production)
+scripts/mqtt-account.sh          comptes des boîtiers sur le broker de production
+scripts/restore.sh               restaure une sauvegarde, ou l'essaie
 docker/rest/Dockerfile           REST : build Maven, puis RestServer.jar + base.jar sur Temurin 25
 docker/rest/entrypoint.sh        lance le serveur et le relance après une mise à jour (code 75)
-docker/mosquitto/mosquitto.conf  broker MQTT
+docker/rest/healthcheck.sh       santé du conteneur, en HTTPS quand il est obligatoire
+docker/backup/backup.sh          sauvegardes périodiques (production)
+docker/mosquitto/                mosquitto.conf (développement), mosquitto.prod.conf et acl (production)
 ```
 
 ## Points à connaître
@@ -71,14 +83,15 @@ Raspberry Pi 4/5) : pas besoin de Maven ni des sources pour l'installer.
 
 | Image | Contenu |
 |---|---|
-| `ghcr.io/ibraxtheking/thermobox:26.12.0` | une version précise (recommandé en production) |
-| `ghcr.io/ibraxtheking/thermobox:latest`, `:26.12` | la dernière version stable (de la série) |
+| `ghcr.io/ibraxtheking/thermobox:27.1.1-lts` | une version précise (recommandé en production) |
+| `ghcr.io/ibraxtheking/thermobox:lts` | la dernière LTS publiée |
+| `ghcr.io/ibraxtheking/thermobox:latest` | la dernière version stable (hors LTS) |
 | `ghcr.io/ibraxtheking/thermobox:beta`, `:rc`, `:nightly`, `:alpha` | la dernière prépublication de ce type |
 
 Avec ce dépôt (pour `docker-compose.yml` et `.env`), dans `.env` :
 
 ```bash
-THERMOBOX_IMAGE=ghcr.io/ibraxtheking/thermobox:26.12.0
+THERMOBOX_IMAGE=ghcr.io/ibraxtheking/thermobox:27.1.1-lts
 ```
 
 puis `docker compose pull rest && docker compose up -d` (sans `--build`). Pour changer de version :

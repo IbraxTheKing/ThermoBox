@@ -20,6 +20,7 @@ L'API est sous **`/api/v2`**, en JSON. La documentation détaillée de chaque ro
 | Préfixe | Rôle |
 |---|---|
 | `/auth` | Connexion, déconnexion, inscription, mot de passe, règles du mot de passe |
+| `/invitations` | Invitations à créer un compte |
 | `/hierarchy` | Arbre des bâtiments, étages, salles, boîtiers ; déplacer, renommer |
 | `/rooms`, `/roomtemps`, `/temperatures` | Salles, consignes, mesures |
 | `/climate` | Courbes, moyennes, statistiques (`/climate/averages?ids=…`) |
@@ -29,6 +30,8 @@ L'API est sous **`/api/v2`**, en JSON. La documentation détaillée de chaque ro
 | `/settings`, `/server` | Mode d'affichage ; nom, logo, limites, sources, ressources du serveur |
 | `/updates` | Versions disponibles, contrôles, installation |
 | `/audit` | Journal des modifications |
+
+Hors de `/api` : `/health`, `/health/live` et `/health/ready`, l'état du serveur pour Docker ou une supervision.
 
 `GET /api/v2/server` dit la version, les versions d'API et les **fonctionnalités** (`features`) du
 serveur : un client s'y fie pour montrer ou cacher ce qu'un serveur plus ancien n'a pas. Ajoutez une
