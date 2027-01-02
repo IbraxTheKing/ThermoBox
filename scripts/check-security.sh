@@ -73,8 +73,8 @@ expect 200 "$(code GET "$HTTP/api/server")" "the old API"
 grep -q 'TEST MODE' "$LOG" || fail "simulated devices, and nothing says it"
 
 echo "== real devices by default"
-start "$HTTP" THERMOBOX_DRIVER=
-expect 503 "$(code GET "$HTTP/health")" "no broker here, and it is said"
+start "$HTTP" THERMOBOX_DRIVER= THERMOBOX_MQTT_URL=tcp://127.0.0.1:1
+expect 503 "$(code GET "$HTTP/health")" "a broker that does not answer, and it is said"
 [ "$(jq -r .components.mqtt "$DATA/out")" = DOWN ] || fail "mqtt"
 expect 200 "$(code GET "$HTTP/health/ready")" "the clients are served all the same"
 
